@@ -9,7 +9,7 @@ name: Build
 # GitHub does not start this after a push that replaces the whole history. Then press Run workflow on the page Actions.
 on:
   push:
-    branches: [main]
+    branches: [ci-test]
     paths-ignore: ['**/*.md', 'LICENSE', 'LEGAL', 'changelog.txt', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
@@ -270,3 +270,26 @@ jobs:
           printf '%s' "$KEY_P12" | base64 --decode > "$KEY_FILE"
           unset KEY_P12
           python3 .github/scripts/publish.py desktop LuxGram.zip "$BUILD" "$VERSION"
+
+  report:
+    needs: [look, libraries, libraries-rest, build, release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir log && cd log && git init -q
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" > all.json
+          jq -r '.jobs[] | "\(.name): \(.conclusion) \(.started_at) \(.completed_at)", (.steps[] | "   \(.number) \(.name): \(.conclusion) \(.started_at) \(.completed_at)")' all.json > jobs.txt
+          jq -r '.jobs[] | select(.conclusion != "skipped" and .conclusion != null) | .id' all.json | while read -r id; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "job-$id.txt" || true
+            tail -c 3000000 "job-$id.txt" > cut && mv cut "job-$id.txt"
+          done
+          rm all.json; git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm "log of run $GITHUB_RUN_NUMBER"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/ci-log
