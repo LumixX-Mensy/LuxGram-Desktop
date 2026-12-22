@@ -388,6 +388,8 @@ public:
 	[[nodiscard]] bool luxFastDownloads() const { return _luxFastDownloads.current(); }
 	[[nodiscard]] bool luxFolderTags() const { return _luxFolderTags.current(); }
 	[[nodiscard]] const QString &luxMenuHidden() const { return _luxMenuHidden.current(); }
+	[[nodiscard]] const QString &luxDrawerOrder() const { return _luxDrawerOrder.current(); }
+	[[nodiscard]] bool luxShowBadges() const { return _luxShowBadges.current(); }
 	[[nodiscard]] int luxDeletedColor() const { return _luxDeletedColor.current(); }
 	[[nodiscard]] bool luxRoundSquare() const { return _luxRoundSquare.current(); }
 	[[nodiscard]] bool luxRoundInfo() const { return _luxRoundInfo.current(); }
@@ -501,6 +503,8 @@ public:
 	void setLuxFastDownloads(bool val);
 	void setLuxFolderTags(bool val);
 	void setLuxMenuHidden(const QString &val);
+	void setLuxDrawerOrder(const QString &val);
+	void setLuxShowBadges(bool val);
 	void setLuxDeletedColor(int val);
 	void setLuxRoundSquare(bool val);
 	void setLuxRoundInfo(bool val);
@@ -720,6 +724,10 @@ public:
 	[[nodiscard]] rpl::producer<bool> luxFastDownloadsChanges() const { return _luxFastDownloads.changes(); }
 	[[nodiscard]] rpl::producer<bool> luxFolderTagsValue() const { return _luxFolderTags.value(); }
 	[[nodiscard]] rpl::producer<bool> luxFolderTagsChanges() const { return _luxFolderTags.changes(); }
+	[[nodiscard]] rpl::producer<QString> luxDrawerOrderValue() const { return _luxDrawerOrder.value(); }
+	[[nodiscard]] rpl::producer<QString> luxDrawerOrderChanges() const { return _luxDrawerOrder.changes(); }
+	[[nodiscard]] rpl::producer<bool> luxShowBadgesValue() const { return _luxShowBadges.value(); }
+	[[nodiscard]] rpl::producer<bool> luxShowBadgesChanges() const { return _luxShowBadges.changes(); }
 	[[nodiscard]] rpl::producer<QString> luxMenuHiddenValue() const { return _luxMenuHidden.value(); }
 	[[nodiscard]] rpl::producer<QString> luxMenuHiddenChanges() const { return _luxMenuHidden.changes(); }
 	[[nodiscard]] rpl::producer<int> luxDeletedColorValue() const { return _luxDeletedColor.value(); }
@@ -850,6 +858,8 @@ private:
 	rpl::variable<bool> _luxFastDownloads = false;
 	rpl::variable<bool> _luxFolderTags = false;
 	rpl::variable<QString> _luxMenuHidden;
+	rpl::variable<QString> _luxDrawerOrder;
+	rpl::variable<bool> _luxShowBadges = true;
 	rpl::variable<int> _luxDeletedColor = 0;
 	rpl::variable<bool> _luxRoundSquare = false;
 	rpl::variable<bool> _luxRoundInfo = true;

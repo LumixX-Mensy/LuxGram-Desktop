@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu_helpers.h"
 
+#include "ayu/features/lux/lux_drawer.h"
 #include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
 #include "data/data_channel.h"
@@ -272,6 +273,11 @@ not_null<Ui::SettingsButton*> AddMyChannelsBox(
 				tr::now),
 			[=] { controller->uiShow()->showBox(Box(myChannelsBox)); },
 			chats ? &st::menuIconGroups : &st::menuIconChannel);
+		Lux::FillDrawerMenu(
+			menu->get(),
+			controller,
+			chats ? u"group"_q : u"channel"_q,
+			button);
 		(*menu)->popup(QCursor::pos());
 	});
 

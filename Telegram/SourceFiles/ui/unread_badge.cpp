@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/unread_badge.h"
 
+#include "ayu/features/lux/lux_badge.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_peer.h"
@@ -282,6 +283,24 @@ PeerBadge::PeerBadge() = default;
 PeerBadge::~PeerBadge() = default;
 
 int PeerBadge::drawGetWidth(QPainter &p, Descriptor &&descriptor) {
+	const auto rect = descriptor.rectForName;
+	const auto nameWidth = descriptor.nameWidth;
+	const auto sign = Lux::NameBadgeWidth(descriptor.peer, rect.height());
+	if (!sign || rect.width() < 2 * sign) {
+		return drawOwnGetWidth(p, std::move(descriptor));
+	}
+	descriptor.nameWidth += sign;
+	const auto own = drawOwnGetWidth(p, std::move(descriptor));
+	Lux::PaintNameBadge(
+		p,
+		QPoint(
+			rect.x() + std::min(nameWidth, rect.width() - own - sign),
+			rect.y()),
+		rect.height());
+	return own + sign;
+}
+
+int PeerBadge::drawOwnGetWidth(QPainter &p, Descriptor &&descriptor) {
 	Expects(descriptor.customEmojiRepaint != nullptr);
 
 	const auto &settings = AyuSettings::getInstance();

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_badge.h"
 
+#include "ayu/features/lux/lux_badge.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
 #include "data/data_emoji_statuses.h"
@@ -101,6 +102,8 @@ void Badge::setContent(Content content) {
 			return tr::lng_fake_badge(tr::now);
 		case BadgeType::Direct:
 			return tr::lng_direct_badge(tr::now);
+		case BadgeType::Lux:
+			return u"LuxGram"_q;
 		}
 		Unexpected("badge type");
 	}());
@@ -180,6 +183,16 @@ void Badge::setContent(Content content) {
 					}
 				}
 			}
+		}, _view->lifetime());
+	} break;
+	case BadgeType::Lux: {
+		const auto size = style::ConvertScale(18);
+		const auto skip = st::infoVerifiedCheckPosition.x();
+		_view->resize(skip + size, size);
+		_view->paintRequest(
+		) | rpl::on_next([=, check = _view.data()] {
+			auto p = QPainter(check);
+			Lux::PaintBadge(p, QRect(skip, 0, size, size));
 		}, _view->lifetime());
 	} break;
 	case BadgeType::Scam:
@@ -299,9 +312,12 @@ rpl::producer<Badge::Content> BadgeContentForPeer(not_null<PeerData*> peer) {
 
 rpl::producer<Badge::Content> VerifiedContentForPeer(
 		not_null<PeerData*> peer) {
-	return BadgeValue(peer) | rpl::map([=](BadgeType badge) {
+	return rpl::combine(
+		BadgeValue(peer),
+		Lux::HasBadgeValue(peer)
+	) | rpl::map([=](BadgeType badge, bool sign) {
 		if (badge != BadgeType::Verified) {
-			badge = BadgeType::None;
+			badge = sign ? BadgeType::Lux : BadgeType::None;
 		}
 		return Badge::Content{ badge };
 	});

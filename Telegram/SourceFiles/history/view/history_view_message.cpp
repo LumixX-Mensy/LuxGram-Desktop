@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_message.h"
 
+#include "ayu/features/lux/lux_badge.h"
 #include "api/api_suggest_post.h"
 #include "api/api_transcribes.h"
 #include "base/qt/qt_key_modifiers.h"
@@ -1287,6 +1288,7 @@ int Message::fromNameMaxWidth() const {
 	auto namew = st::msgPadding.left()
 		+ FromNameVerificationSkip(FromNameVerificationId(from))
 		+ name.maxWidth()
+		+ Lux::NameBadgeWidth(from, st::msgNameFont->height)
 		+ (_fromNameStatus
 			? st::dialogsPremiumIcon.icon.width()
 			: 0)
@@ -2663,6 +2665,8 @@ void Message::paintFromName(
 		availableWidth);
 	availableLeft += verificationSkip;
 	availableWidth -= verificationSkip;
+	const auto signWidth = Lux::NameBadgeWidth(from, st::msgNameFont->height);
+	availableWidth -= signWidth;
 	const auto info = from ? nullptr : item->displayHiddenSenderInfo();
 	Assert(from || info);
 	const auto nameFg = FromNameFg(
@@ -2693,7 +2697,8 @@ void Message::paintFromName(
 		0);
 	if (statusWidth && availableWidth > statusWidth) {
 		const auto x = availableLeft
-			+ std::min(nameAvailableWidth, nameText->maxWidth());
+			+ std::min(nameAvailableWidth, nameText->maxWidth())
+			+ signWidth;
 		const auto y = trect.top();
 		auto color = nameFg;
 		color.setAlpha(115);
@@ -2773,6 +2778,13 @@ void Message::paintFromName(
 				.availableWidth = nameAvailableWidth,
 				.elisionLines = 1,
 			});
+	}
+	if (signWidth) {
+		Lux::PaintNameBadge(
+			p,
+			QPoint(availableLeft + nameWidth, trect.top()),
+			st::msgNameFont->height);
+		availableLeft += signWidth;
 	}
 	const auto skipWidth = nameWidth
 		+ (_fromNameStatus && !hidePremiumStatuses
@@ -4459,6 +4471,10 @@ bool Message::getStateFromName(
 			availableWidth);
 		availableLeft += verificationSkip;
 		availableWidth -= verificationSkip;
+		const auto signWidth = Lux::NameBadgeWidth(
+			from,
+			st::msgNameFont->height);
+		availableWidth -= signWidth;
 		const auto nameText = [&]() -> const Ui::Text::String * {
 			if (from) {
 				validateFromNameText(from);
@@ -4491,6 +4507,7 @@ bool Message::getStateFromName(
 			&& (from->isPremium() || fromNameStatusId(from))) {
 			const auto x = availableLeft
 				+ nameWidth
+				+ signWidth
 				- (_fromNameStatus->custom ? (2 * _fromNameStatus->skip) : 0);
 			const auto checkWidth = _fromNameStatus->custom
 				? (st::emojiSize - 2 * _fromNameStatus->skip)
@@ -4510,6 +4527,7 @@ bool Message::getStateFromName(
 			return true;
 		}
 
+		availableLeft += signWidth;
 		const auto skipWidth = nameWidth
 			+ (_fromNameStatus
 				? (st::dialogsPremiumIcon.icon.width()

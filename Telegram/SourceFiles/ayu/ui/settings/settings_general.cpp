@@ -7,6 +7,8 @@
 #include "ayu/ui/settings/settings_general.h"
 
 #include "lang_auto.h"
+#include "apiwrap.h"
+#include "ayu/features/lux/lux_badge.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
@@ -14,10 +16,13 @@
 #include "ayu/ayu_settings.h"
 #include "base/platform/base_platform_info.h"
 #include "core/application.h"
+#include "data/data_user.h"
 #include "lang/lang_text_entity.h"
 #include "platform/platform_translate_provider.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common.h"
+#include "main/main_session.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/boxes/single_choice_box.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
@@ -158,6 +163,85 @@ void BuildShowPeerId(SectionBuilder &builder) {
 				}));
 		},
 	});
+}
+
+void BuildBadge(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	builder.addSubsectionTitle({
+		.id = u"ayu/luxBadge"_q,
+		.title = Lux::TextValue("LuxGram sign", "Значок LuxGram"),
+	});
+	const auto controller = builder.controller();
+	const auto session = controller ? &controller->session() : nullptr;
+	const auto back = std::make_shared<rpl::event_stream<bool>>();
+	const auto mine = builder.addButton({
+		.id = u"ayu/luxMyBadge"_q,
+		.title = Lux::TextValue(
+			"Sign next to my name",
+			"Значок возле моего имени"),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = (session
+			? rpl::merge(Lux::BadgeOnValue(session), back->events())
+			: (rpl::single(false) | rpl::type_erased)),
+	});
+	if (mine && session) {
+		// The bio of this account is needed for the sign.
+		session->api().requestFullPeer(session->user());
+
+		const auto turn = [=](bool on) {
+			Lux::TurnBadge(session, on, crl::guard(mine, [=](bool done) {
+				if (!done) {
+					back->fire(Lux::BadgeOn(session));
+					controller->showToast(Lux::Text(
+						"Telegram didn't accept the change. Try again a "
+						"little later.",
+						"Telegram не принял изменение. Попробуй чуть позже."));
+				}
+			}));
+		};
+		mine->toggledChanges(
+		) | rpl::filter([=](bool on) {
+			return (on != Lux::BadgeOn(session));
+		}) | rpl::on_next([=](bool on) {
+			if (!on) {
+				turn(false);
+				return;
+			}
+			controller->show(Ui::MakeConfirmBox({
+				.text = Lux::Text(
+					"LuxGram adds an invisible mark to your name and bio in "
+					"Telegram. Everybody with LuxGram will see that you use "
+					"it. The switch takes the mark away again.",
+					"LuxGram добавит невидимую метку к твоему имени и разделу "
+					"«О себе» в Telegram. Все, у кого есть LuxGram, увидят, "
+					"что ты им пользуешься. Выключишь, и метка исчезнет."),
+				.confirmed = [=](Fn<void()> close) { turn(true); close(); },
+				.cancelled = [=](Fn<void()> close) {
+					back->fire(false);
+					close();
+				},
+				.confirmText = Lux::Text("Show", "Показывать"),
+				.title = Lux::Text("Show the sign?", "Показывать значок?"),
+			}));
+		}, mine->lifetime());
+	}
+	ayu.addSettingToggle({
+		.id = u"ayu/luxShowBadges"_q,
+		.title = Lux::TextValue(
+			"Show who has LuxGram",
+			"Показывать, у кого LuxGram"),
+		.getter = &AyuSettings::luxShowBadges,
+		.setter = &AyuSettings::setLuxShowBadges,
+	});
+	builder.addSkip();
+	builder.addDividerText(Lux::TextValue(
+		"The sign works through an invisible mark at the end of the name and "
+		"bio, in other apps they look as before. For your contacts it is "
+		"found in the bio, after the chat or the profile was opened.",
+		"Значок держится на невидимой метке в конце имени и раздела «О себе», "
+		"в других приложениях они выглядят как раньше. У твоих контактов он "
+		"находится по разделу «О себе», после того как открыт чат или "
+		"профиль."));
+	builder.addSkip();
 }
 
 void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
@@ -345,7 +429,8 @@ const auto kMeta = BuildHelper({
 
 	builder.addSkip();
 	BuildQoLToggles(builder, ayu);
-	builder.addSkip();
+	ayu.addSectionDivider();
+	BuildBadge(builder, ayu);
 });
 
 } // namespace

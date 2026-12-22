@@ -108,6 +108,8 @@ public:
 		const style::VerifiedBadge &st);
 
 private:
+	int drawOwnGetWidth(QPainter &p, Descriptor &&descriptor);
+
 	struct EmojiStatus;
 	struct BotVerifiedData;
 

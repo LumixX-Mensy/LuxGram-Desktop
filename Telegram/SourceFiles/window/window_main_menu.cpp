@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
 
+#include "ayu/features/lux/lux_drawer.h"
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -658,6 +659,17 @@ void MainMenu::setupMenu() {
 	const auto &settings = AyuSettings::getInstance();
 
 	const auto controller = _controller;
+	const auto from = _menu->count();
+	auto rows = std::vector<Lux::DrawerRow>();
+	const auto name = [&](const QString &key, bool ownMenu = false) {
+		while (from + int(rows.size()) < _menu->count()) {
+			const auto widget = _menu->widgetAt(from + int(rows.size()));
+			rows.push_back({ key, widget });
+			if (!ownMenu) {
+				Lux::SetupDrawerMenu(controller, key, widget);
+			}
+		}
+	};
 	const auto addAction = [&](
 			rpl::producer<QString> text,
 			IconDescriptor &&descriptor) {
@@ -703,14 +715,18 @@ void MainMenu::setupMenu() {
 			controller->showSection(
 				Info::Stories::MakeMyProfile(controller->session().user()));
 		});
+		name(u"profile"_q);
 
 		if (settings.showBotsInDrawer())
 		SetupMenuBots(_menu, controller);
+		name(u"bots"_q, true);
 
-		if (settings.showMyProfileInDrawer() || settings.showBotsInDrawer())
+		if (Lux::DrawerLineShown(settings.showMyProfileInDrawer()
+			|| settings.showBotsInDrawer()))
 		_menu->add(
 			object_ptr<Ui::PlainShadow>(_menu),
 			{ 0, st::mainMenuSkip, 0, st::mainMenuSkip });
+		name(u"line"_q, true);
 
 		if (settings.showNewGroupInDrawer())
 		AddMyChannelsBox(addAction(
@@ -721,6 +737,7 @@ void MainMenu::setupMenu() {
 				controller->showNewGroup();
 			}
 		});
+		name(u"group"_q, true);
 
 		if (settings.showNewChannelInDrawer())
 		AddMyChannelsBox(addAction(
@@ -731,6 +748,7 @@ void MainMenu::setupMenu() {
 				controller->showNewChannel();
 			}
 		});
+		name(u"channel"_q, true);
 
 		if (settings.showContactsInDrawer())
 		addAction(
@@ -739,6 +757,7 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			controller->show(PrepareContactsBox(controller));
 		});
+		name(u"contacts"_q);
 		if (settings.showCallsInDrawer())
 		addAction(
 			tr::lng_menu_calls(),
@@ -746,6 +765,7 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			::Calls::ShowCallsBox(controller);
 		});
+		name(u"calls"_q);
 		if (settings.showSavedMessagesInDrawer())
 		addAction(
 			tr::lng_saved_messages(),
@@ -753,6 +773,7 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			controller->showPeerHistory(controller->session().user());
 		});
+		name(u"saved"_q);
 
 		if (settings.showLReadToggleInDrawer()) {
 			addAction(
@@ -768,6 +789,7 @@ void MainMenu::setupMenu() {
 
 				ghost.setSendReadMessages(prev);
 			});
+			name(u"readLocal"_q);
 		}
 
 		if (settings.showSReadToggleInDrawer()) {
@@ -798,6 +820,7 @@ void MainMenu::setupMenu() {
 					.confirmText = tr::ayu_ReadConfirmationBoxActionText(),
 				}));
 			});
+			name(u"readServer"_q);
 		}
 
 		const auto session = &controller->session();
@@ -815,6 +838,7 @@ void MainMenu::setupMenu() {
 			controller->window().hideSettingsAndLayer();
 			Wallet::ShowWallet(session);
 		});
+		name(u"wallet"_q);
 		if (settings.showNewsInDrawer()) {
 		const auto showNews = [=](Qt::KeyboardModifiers modifiers) {
 			controller->window().hideSettingsAndLayer();
@@ -832,6 +856,8 @@ void MainMenu::setupMenu() {
 			{ &st::menuIconNews },
 			Api::NewsAvailableValue(session),
 			QDate(2026, 12, 3));
+		name(u"news"_q, true);
+		const auto newsRow = rows.back().widget;
 		news->setClickedCallback([=] {
 			showNews(news->clickModifiers());
 		});
@@ -844,6 +870,7 @@ void MainMenu::setupMenu() {
 					showNews(Qt::ControlModifier);
 				},
 				&st::menuIconNewWindow);
+			Lux::FillDrawerMenu(menu, controller, u"news"_q, newsRow);
 		});
 		}
 	} else {
@@ -876,6 +903,7 @@ void MainMenu::setupMenu() {
 	)->setClickedCallback([=] {
 		controller->showSettings();
 	});
+	name(u"settings"_q);
 
 	if (settings.showNightModeToggleInDrawer()) {
 
@@ -917,6 +945,7 @@ void MainMenu::setupMenu() {
 			_nightThemeSwitches.fire_copy(*darkMode);
 		}
 	}, _nightThemeToggle->lifetime());
+	name(u"night"_q);
 
 	}
 
@@ -936,6 +965,7 @@ void MainMenu::setupMenu() {
 		) | rpl::on_next([=](bool ghostMode) {
 			AyuSettings::ghost(session).setGhostModeEnabled(ghostMode);
 		}, ghostModeToggle->lifetime());
+		name(u"ghost"_q);
 	}
 
 	if (settings.showStreamerToggleInDrawer()) {
@@ -948,6 +978,10 @@ void MainMenu::setupMenu() {
 		) | rpl::on_next([=](bool enabled) {
 			AyuSettings::getInstance().setStreamerMode(enabled);
 		}, streamerModeToggle->lifetime());
+		name(u"streamer"_q);
+	}
+	if (!_controller->session().supportMode()) {
+		Lux::ArrangeDrawer(_menu, from, rows);
 	}
 }
 

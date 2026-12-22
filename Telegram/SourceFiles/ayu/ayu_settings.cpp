@@ -1320,6 +1320,18 @@ void AyuSettings::setLuxMenuHidden(const QString &val) {
 	save();
 }
 
+void AyuSettings::setLuxDrawerOrder(const QString &val) {
+	if (_luxDrawerOrder.current() == val) return;
+	_luxDrawerOrder = val;
+	save();
+}
+
+void AyuSettings::setLuxShowBadges(bool val) {
+	if (_luxShowBadges.current() == val) return;
+	_luxShowBadges = val;
+	save();
+}
+
 void AyuSettings::setLuxDeletedColor(int val) {
 	if (_luxDeletedColor.current() == val) return;
 	_luxDeletedColor = val;
@@ -1498,6 +1510,8 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxFastDownloads", s._luxFastDownloads.current()},
 		{"luxFolderTags", s._luxFolderTags.current()},
 		{"luxMenuHidden", s._luxMenuHidden.current()},
+		{"luxDrawerOrder", s._luxDrawerOrder.current()},
+		{"luxShowBadges", s._luxShowBadges.current()},
 		{"luxDeletedColor", s._luxDeletedColor.current()},
 		{"luxRoundSquare", s._luxRoundSquare.current()},
 		{"luxRoundInfo", s._luxRoundInfo.current()},
@@ -1638,6 +1652,8 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxFastDownloads = ValueOr(j, "luxFastDownloads", defaults._luxFastDownloads.current());
 	s._luxFolderTags = ValueOr(j, "luxFolderTags", defaults._luxFolderTags.current());
 	s._luxMenuHidden = ValueOr(j, "luxMenuHidden", defaults._luxMenuHidden.current());
+	s._luxDrawerOrder = ValueOr(j, "luxDrawerOrder", defaults._luxDrawerOrder.current());
+	s._luxShowBadges = ValueOr(j, "luxShowBadges", defaults._luxShowBadges.current());
 	s._luxDeletedColor = ValueOr(j, "luxDeletedColor", defaults._luxDeletedColor.current());
 	s._luxRoundSquare = ValueOr(j, "luxRoundSquare", defaults._luxRoundSquare.current());
 	s._luxRoundInfo = ValueOr(j, "luxRoundInfo", defaults._luxRoundInfo.current());

@@ -260,10 +260,14 @@ set(ayugram_files
         ayu/features/forward/ayu_forward_rich.h
         ayu/features/forward/ayu_sync.cpp
         ayu/features/forward/ayu_sync.h
+        ayu/features/lux/lux_badge.cpp
+        ayu/features/lux/lux_badge.h
         ayu/features/lux/lux_channel.cpp
         ayu/features/lux/lux_channel.h
         ayu/features/lux/lux_exposure.cpp
         ayu/features/lux/lux_exposure.h
+        ayu/features/lux/lux_drawer.cpp
+        ayu/features/lux/lux_drawer.h
         ayu/features/lux/lux_ghost_icons.cpp
         ayu/features/lux/lux_ghost_icons.h
         ayu/features/lux/lux_mark.cpp

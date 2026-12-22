@@ -9,6 +9,7 @@
 #include "lang_auto.h"
 #include "api/api_news_feed.h"
 #include "ayu/features/lux/lux_channel.h"
+#include "ayu/features/lux/lux_drawer.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_tiles.h"
 #include "ayu/ui/boxes/font_selector.h"
@@ -341,121 +342,38 @@ void BuildTrayElements(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	ayu.addSectionDivider();
 }
 
-void BuildDrawerElements(SectionBuilder &builder, AyuSectionBuilder &ayu) {
-	builder.addSubsectionTitle(tr::ayu_DrawerElementsHeader());
-
-	ayu.addSettingToggle({
-		.id = u"ayu/showMyProfileInDrawer"_q,
-		.title = tr::lng_menu_my_profile(),
-		.getter = &AyuSettings::showMyProfileInDrawer,
-		.setter = &AyuSettings::setShowMyProfileInDrawer,
-		.icon = { &st::menuIconProfile },
-	});
-
+void BuildDrawerElements(SectionBuilder &builder) {
 	const auto controller = builder.controller();
-	if (controller && HasDrawerBots(controller)) {
-		ayu.addSettingToggle({
-			.id = u"ayu/showBotsInDrawer"_q,
-			.title = tr::lng_filters_type_bots(),
-			.getter = &AyuSettings::showBotsInDrawer,
-			.setter = &AyuSettings::setShowBotsInDrawer,
-			.icon = { &st::menuIconBot },
-		});
-	}
 
-	ayu.addSettingToggle({
-		.id = u"ayu/showNewGroupInDrawer"_q,
-		.title = tr::lng_create_group_title(),
-		.getter = &AyuSettings::showNewGroupInDrawer,
-		.setter = &AyuSettings::setShowNewGroupInDrawer,
-		.icon = { &st::menuIconGroups },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showNewChannelInDrawer"_q,
-		.title = tr::lng_create_channel_title(),
-		.getter = &AyuSettings::showNewChannelInDrawer,
-		.setter = &AyuSettings::setShowNewChannelInDrawer,
-		.icon = { &st::menuIconChannel },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showContactsInDrawer"_q,
-		.title = tr::lng_menu_contacts(),
-		.getter = &AyuSettings::showContactsInDrawer,
-		.setter = &AyuSettings::setShowContactsInDrawer,
-		.icon = { &st::menuIconUserShow },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showCallsInDrawer"_q,
-		.title = tr::lng_menu_calls(),
-		.getter = &AyuSettings::showCallsInDrawer,
-		.setter = &AyuSettings::setShowCallsInDrawer,
-		.icon = { &st::menuIconPhone },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showSavedMessagesInDrawer"_q,
-		.title = tr::lng_saved_messages(),
-		.getter = &AyuSettings::showSavedMessagesInDrawer,
-		.setter = &AyuSettings::setShowSavedMessagesInDrawer,
-		.icon = { &st::menuIconSavedMessages },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showLReadToggleInDrawer"_q,
-		.title = tr::ayu_LReadMessages(),
-		.getter = &AyuSettings::showLReadToggleInDrawer,
-		.setter = &AyuSettings::setShowLReadToggleInDrawer,
-		.icon = { &st::ayuLReadMenuIcon },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showSReadToggleInDrawer"_q,
-		.title = tr::ayu_SReadMessages(),
-		.getter = &AyuSettings::showSReadToggleInDrawer,
-		.setter = &AyuSettings::setShowSReadToggleInDrawer,
-		.icon = { &st::ayuSReadMenuIcon },
-	});
-	if (controller && controller->session().appConfig().walletAvailable()) {
-		ayu.addSettingToggle({
-			.id = u"ayu/showMoneyInDrawer"_q,
-			.title = tr::lng_wallet_menu(),
-			.getter = &AyuSettings::showMoneyInDrawer,
-			.setter = &AyuSettings::setShowMoneyInDrawer,
-			.icon = { &st::walletMenuIcon },
-		});
+	auto unavailable = base::flat_set<QString>();
+	if (!controller || !HasDrawerBots(controller)) {
+		unavailable.emplace(u"bots"_q);
 	}
-	if (controller && Api::NewsAvailable(&controller->session())) {
-		ayu.addSettingToggle({
-			.id = u"ayu/showNewsInDrawer"_q,
-			.title = tr::lng_menu_news(),
-			.getter = &AyuSettings::showNewsInDrawer,
-			.setter = &AyuSettings::setShowNewsInDrawer,
-			.icon = { &st::menuIconNews },
-		});
+	if (!controller || !controller->session().appConfig().walletAvailable()) {
+		unavailable.emplace(u"wallet"_q);
 	}
-	ayu.addSettingToggle({
-		.id = u"ayu/showNightModeToggleInDrawer"_q,
-		.title = tr::lng_menu_night_mode(),
-		.getter = &AyuSettings::showNightModeToggleInDrawer,
-		.setter = &AyuSettings::setShowNightModeToggleInDrawer,
-		.icon = { &st::menuIconNightMode },
-	});
-	ayu.addSettingToggle({
-		.id = u"ayu/showGhostToggleInDrawer"_q,
-		.title = tr::ayu_GhostModeToggle(),
-		.getter = &AyuSettings::showGhostToggleInDrawer,
-		.setter = &AyuSettings::setShowGhostToggleInDrawer,
-		.icon = { &st::ayuGhostIcon },
-	});
+	if (!controller || !Api::NewsAvailable(&controller->session())) {
+		unavailable.emplace(u"news"_q);
+	}
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+	unavailable.emplace(u"streamer"_q);
+#endif // !Q_OS_WIN && !Q_OS_MAC
 
-#if defined Q_OS_WIN || defined Q_OS_MAC
-	ayu.addSettingToggle({
-		.id = u"ayu/showStreamerToggleInDrawer"_q,
-		.title = tr::ayu_StreamerModeToggle(),
-		.getter = &AyuSettings::showStreamerToggleInDrawer,
-		.setter = &AyuSettings::setShowStreamerToggleInDrawer,
-		.icon = { &st::ayuStreamerModeMenuIcon },
+	builder.addSubsectionTitle({
+		.id = u"ayu/luxDrawer"_q,
+		.title = tr::ayu_DrawerElementsHeader(),
 	});
-#endif // Q_OS_WIN || Q_OS_MAC
-
+	builder.add([=](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
+		return {
+			.widget = Lux::CreateDrawerEditor(ctx.container, unavailable),
+		};
+	});
 	builder.addSkip();
+	builder.addDividerText(Lux::TextValue(
+		"Drag the rows to change their order, switch off what you don't need. "
+		"In the menu itself a right click on a row does the same.",
+		"Перетаскивай строки, чтобы поменять порядок, и выключай лишние. В "
+		"самом меню то же самое есть по правой кнопке мыши."));
 }
 
 const auto kMeta = BuildHelper({
@@ -473,7 +391,7 @@ const auto kMeta = BuildHelper({
 	BuildAppearance(builder, ayu);
 	BuildChatFolders(builder, ayu);
 	BuildTrayElements(builder, ayu);
-	BuildDrawerElements(builder, ayu);
+	BuildDrawerElements(builder);
 	builder.addSkip();
 });
 

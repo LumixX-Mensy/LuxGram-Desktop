@@ -421,7 +421,9 @@ TopBar::TopBar(
 	this,
 	st::infoPeerBadge,
 	&_peer->session(),
-	VerifiedContentForPeer(_peer),
+	(_savedMessages
+		? rpl::producer<Badge::Content>(rpl::single(Badge::Content()))
+		: VerifiedContentForPeer(_peer)),
 	nullptr,
 	_gifPausedChecker))
 , _hasActions(!_savedMessages
