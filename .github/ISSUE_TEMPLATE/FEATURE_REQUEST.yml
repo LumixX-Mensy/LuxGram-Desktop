@@ -1,0 +1,14 @@
+name: Idea
+description: Suggest something new
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to have
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What is it good for

@@ -1,0 +1,24 @@
+<RCC>
+    <qresource prefix="/gui">
+        <file alias="art/ayu/default/app.png">../../art/ayu/default/app.png</file>
+        <file alias="art/ayu/default/app_icon.ico">../../art/ayu/default/app_icon.ico</file>
+        <file alias="art/ayu/blue/app.png">../../art/ayu/blue/app.png</file>
+        <file alias="art/ayu/blue/app_icon.ico">../../art/ayu/blue/app_icon.ico</file>
+        <file alias="art/ayu/green/app.png">../../art/ayu/green/app.png</file>
+        <file alias="art/ayu/green/app_icon.ico">../../art/ayu/green/app_icon.ico</file>
+        <file alias="art/ayu/pink/app.png">../../art/ayu/pink/app.png</file>
+        <file alias="art/ayu/pink/app_icon.ico">../../art/ayu/pink/app_icon.ico</file>
+        <file alias="art/ayu/orange/app.png">../../art/ayu/orange/app.png</file>
+        <file alias="art/ayu/orange/app_icon.ico">../../art/ayu/orange/app_icon.ico</file>
+        <file alias="art/ayu/red/app.png">../../art/ayu/red/app.png</file>
+        <file alias="art/ayu/red/app_icon.ico">../../art/ayu/red/app_icon.ico</file>
+        <file alias="art/ayu/black/app.png">../../art/ayu/black/app.png</file>
+        <file alias="art/ayu/black/app_icon.ico">../../art/ayu/black/app_icon.ico</file>
+        <file alias="art/ayu/white/app.png">../../art/ayu/white/app.png</file>
+        <file alias="art/ayu/white/app_icon.ico">../../art/ayu/white/app_icon.ico</file>
+        <file alias="icons/ayu/nocover.svg">../../icons/ayu/nocover.svg</file>
+    </qresource>
+    <qresource prefix="/langs">
+        <file alias="lux_ru.json">../../langs/lux_ru.json</file>
+    </qresource>
+</RCC>

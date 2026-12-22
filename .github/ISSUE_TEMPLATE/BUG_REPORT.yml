@@ -1,0 +1,40 @@
+name: Error
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What to do to see the error
+      placeholder: |
+        1. Open a chat
+        2. Press ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happens, and what should happen
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of LuxGram
+      description: It is at the bottom of the main menu.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: The operating system
+      placeholder: Windows 11, version 25H2
+    validations:
+      required: true
+  - type: checkboxes
+    id: official
+    attributes:
+      label: The official Telegram
+      options:
+        - label: I looked, the official app does not have this error

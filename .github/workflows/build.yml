@@ -1,0 +1,271 @@
+# Builds LuxGram for Windows from the sources and gives it to everybody: the page "Releases" and the branch "updates".
+# A new version comes out when kBuild in Telegram/SourceFiles/ayu/features/lux/lux_update.cpp grows.
+# Secrets (Settings - Secrets and variables - Actions): API_ID, API_HASH, KEY_P12 (the signing key in Base64), KEY_PASSWORD.
+# With only API_ID and API_HASH you get a build for yourself: it is at the bottom of the page of the run. That is enough for a fork.
+# Without them the sources are only checked: they are built, and nothing is given to anybody.
+# The first run builds Qt, FFmpeg and the other libraries, it takes hours. After that they are taken from the cache.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'LICENSE', 'LEGAL', 'changelog.txt', 'docs/**', '.github/ISSUE_TEMPLATE/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The libraries of an older run are worth keeping, so a new push waits.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PLACE: C:\LuxGram
+  LIBRARIES: C:\LuxGram\Libraries\win64
+  SKIP_DUMPSYMS: 1
+  PYTHONUTF8: 1
+  LC_ALL: C
+
+jobs:
+  look:
+    name: Look what is new
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+      version: ${{ steps.look.outputs.version }}
+      mode: ${{ steps.look.outputs.mode }}
+      libraries: ${{ steps.look.outputs.libraries }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            Telegram/build
+            Telegram/SourceFiles/ayu/features/lux
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A closed repository has only a few free minutes a month, and Windows counts twice. There it starts by hand only.
+          CLOSED: ${{ github.event.repository.private && github.event_name == 'push' }}
+          OWN: ${{ secrets.API_ID != '' && secrets.API_HASH != '' }}
+          READY: ${{ secrets.API_ID != '' && secrets.API_HASH != '' && secrets.KEY_P12 != '' && secrets.KEY_PASSWORD != '' }}
+        run: |
+          build=$(sed -n 's/^constexpr auto kBuild = \([0-9]*\);.*/\1/p' Telegram/SourceFiles/ayu/features/lux/lux_update.cpp)
+          version=$(sed -n 's/^AppVersionStrSmall *\([0-9.]*\).*/\1/p' Telegram/build/version)
+          if [ "$CLOSED" = true ]; then mode=nothing
+          elif [ "$READY" != true ]; then mode=check
+          elif gh release view "build-$build" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then mode=nothing
+          else mode=release; fi
+          libraries=$(cat Telegram/build/prepare/prepare.py Telegram/build/prepare/msvc.py Telegram/build/qt_version.py | sha256sum | cut -c1-16)
+          [ $mode != check ] || [ "$OWN" != true ] || mode=own
+          if [ $mode = check ] || [ $mode = own ]; then
+            plain=$mode
+            # The author can also build at home and put the file into the branch "updates" a minute after the sources. Then it only gets its page here.
+            # A fork has a copy of that branch too, but it must build its own changes.
+            for try in 1 2 3 4 5 6 7 8; do
+              [ "$GITHUB_REPOSITORY_OWNER" = LumixX-Mensy ] || break
+              there=$(gh api "repos/$GITHUB_REPOSITORY/contents/update.json?ref=updates" --jq .content 2>/dev/null | base64 --decode 2>/dev/null | jq -r .build 2>/dev/null || true)
+              [ "$there" != "$build" ] || { mode=attach; break; }
+              sleep 20
+            done
+            if [ $mode = attach ] && gh release view "build-$build" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then mode=$plain; fi
+          fi
+          printf 'build=%s\nversion=%s\nmode=%s\nlibraries=%s\n' "$build" "$version" "$mode" "$libraries" >> "$GITHUB_OUTPUT"
+          case $mode in
+            check) echo "::notice::There are no keys, so the sources are only checked. For a build of your own add the secrets API_ID and API_HASH.";;
+            own) echo "::notice::A build for yourself: take it at the bottom of this page when everything is ready.";;
+            attach) echo "::notice::Build $build was put out by the author, it gets its page in Releases.";;
+            nothing) echo "::notice::Nothing to do: build $build is out already (make kBuild bigger for a new one), or the repository is closed (then start it by hand).";;
+            release) echo "::notice::Build $build will be given to everybody.";;
+          esac
+
+  # One job may take six hours at most. What the first one did not manage, the second one goes on with.
+  libraries:
+    name: Libraries
+    needs: look
+    if: needs.look.outputs.mode != 'nothing' && needs.look.outputs.mode != 'attach'
+    runs-on: windows-2025
+    timeout-minutes: 355
+    steps: &steps
+      - id: ready
+        name: Are they ready
+        uses: actions/cache/restore@v4
+        with:
+          path: &all |
+            C:\LuxGram\Libraries
+            C:\LuxGram\ThirdParty
+          key: libraries-${{ needs.look.outputs.libraries }}-ready
+          lookup-only: true
+
+      - name: Take what was built before
+        if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: *all
+          key: libraries-${{ needs.look.outputs.libraries }}-part-${{ github.run_id }}-${{ github.job }}-${{ github.run_attempt }}
+          restore-keys: |
+            libraries-${{ needs.look.outputs.libraries }}-part-
+            libraries-
+
+      - &sources
+        name: Sources
+        if: steps.ready.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global core.longpaths true
+          git config --global user.name build
+          git config --global user.email build@example.com
+          mkdir -p /c/LuxGram/Libraries/win64 /c/LuxGram/ThirdParty /c/LuxGram/tdesktop
+          cd /c/LuxGram/tdesktop && git init -q
+          basic=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0); echo "::add-mask::$basic"
+          git -c "http.extraheader=AUTHORIZATION: basic $basic" fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          for try in 1 2 3; do
+            git submodule update --init --depth 1 --jobs 4 && break
+            [ $try != 3 ] || exit 1; sleep 20
+          done
+          # The newest compiler of Visual Studio 2026.
+          studio=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
+          printf '@call "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul\r\n' "$studio" > /c/LuxGram/studio.bat
+          df -h /c | tail -1
+
+      - id: build
+        name: Build the libraries
+        if: steps.ready.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 310
+        shell: cmd
+        run: |
+          call C:\LuxGram\studio.bat
+          cl 2>&1 | findstr Version
+          cd /d C:\LuxGram
+          call tdesktop\Telegram\build\prepare\win.bat silent release-only
+
+      - name: Keep only what is needed
+        if: steps.ready.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          taskkill //F //IM cl.exe //IM link.exe //IM ninja.exe //IM MSBuild.exe //IM mspdbsrv.exe //IM vctip.exe > /dev/null 2>&1 || true
+          bash /c/LuxGram/tdesktop/Telegram/build/libraries_prune.sh /c/LuxGram/Libraries/win64 tdesktop_rust/out \
+            -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' \
+            -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' || true
+          rm -rf /c/LuxGram/ThirdParty/msys64/var/cache/pacman/pkg/*
+          du -sm /c/LuxGram/Libraries /c/LuxGram/ThirdParty; ls /c/LuxGram/Libraries/win64/cache_keys | tr '\n' ' '
+
+      - name: Save them
+        if: steps.ready.outputs.cache-hit != 'true' && steps.build.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: *all
+          key: libraries-${{ needs.look.outputs.libraries }}-ready
+
+      - name: Save the part that is done
+        if: steps.ready.outputs.cache-hit != 'true' && steps.build.outcome != 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: *all
+          key: libraries-${{ needs.look.outputs.libraries }}-part-${{ github.run_id }}-${{ github.job }}-${{ github.run_attempt }}
+
+  libraries-rest:
+    name: The rest of the libraries
+    needs: [look, libraries]
+    runs-on: windows-2025
+    timeout-minutes: 355
+    steps: *steps
+
+  build:
+    name: Windows
+    needs: [look, libraries-rest]
+    runs-on: windows-2025
+    timeout-minutes: 355
+    steps:
+      - name: Libraries
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\LuxGram\Libraries
+            C:\LuxGram\ThirdParty
+          key: libraries-${{ needs.look.outputs.libraries }}-ready
+          fail-on-cache-miss: true
+
+      - *sources
+
+      - name: Build
+        shell: cmd
+        env:
+          MODE: ${{ needs.look.outputs.mode }}
+          API_ID: ${{ needs.look.outputs.mode != 'check' && secrets.API_ID || '1' }}
+          API_HASH: ${{ needs.look.outputs.mode != 'check' && secrets.API_HASH || '00000000000000000000000000000000' }}
+          UPDATES: ${{ needs.look.outputs.mode != 'own' && format('https://raw.githubusercontent.com/{0}/updates/', github.repository) || '' }}
+          CHANNEL: ${{ vars.CHANNEL }}
+          # Without the debug data linking needs much less memory.
+          _LINK_: /DEBUG:NONE
+        run: |
+          call C:\LuxGram\studio.bat
+          cd /d C:\LuxGram\tdesktop\Telegram
+          python configure.py "-GNinja Multi-Config" -DCMAKE_CONFIGURATION_TYPES=Release -DTDESKTOP_API_ID=%API_ID% -DTDESKTOP_API_HASH=%API_HASH% "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /Zc:inline" -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -DDESKTOP_APP_DISABLE_AUTOUPDATE=ON "-DLUXGRAM_UPDATES=%UPDATES%" "-DLUXGRAM_CHANNEL=%CHANNEL%" || exit /b 1
+          cmake --build ..\out --config Release || exit /b 1
+
+      - name: Look whether it works
+        shell: pwsh
+        run: |
+          $release = 'C:\LuxGram\tdesktop\out\Release'
+          .\start.ps1 $release
+        working-directory: C:\LuxGram\tdesktop\.github\scripts
+
+      - name: Pack
+        shell: bash
+        run: |
+          cd /c/LuxGram/tdesktop
+          python .github/scripts/badcode.py out/Release/LuxGram.exe .github/scripts/badcode-known.txt || echo "::warning::There are places where the compiler may be wrong, look at them"
+          python .github/scripts/pack.py out/Release "$GITHUB_WORKSPACE/LuxGram.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: needs.look.outputs.mode == 'release'
+        with:
+          name: program
+          path: LuxGram.zip
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: needs.look.outputs.mode == 'own'
+        with:
+          name: LuxGram-own
+          path: |
+            C:\LuxGram\tdesktop\out\Release\LuxGram.exe
+            C:\LuxGram\tdesktop\out\Release\modules
+          if-no-files-found: error
+
+  release:
+    name: Give it to everybody
+    needs: [look, build]
+    if: ${{ !cancelled() && (needs.look.outputs.mode == 'attach' || (needs.look.outputs.mode == 'release' && needs.build.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v5
+        if: needs.look.outputs.mode == 'release'
+        with:
+          name: program
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.look.outputs.build }}
+          VERSION: ${{ needs.look.outputs.version }}
+          KEY_P12: ${{ secrets.KEY_P12 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          export NEWS="$(git log -1 --format=%b | sed '/^Co-Authored-By:/d')" KEY_FILE="$RUNNER_TEMP/key.p12"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$KEY_P12" | base64 --decode > "$KEY_FILE"
+          unset KEY_P12
+          python3 .github/scripts/publish.py desktop LuxGram.zip "$BUILD" "$VERSION"
