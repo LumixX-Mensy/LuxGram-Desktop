@@ -1,0 +1,55 @@
+﻿2026-12-22T18:50:11.3626199Z Current runner version: '2.338.2'
+2026-12-22T18:50:11.3652941Z ##[group]Runner Image Provisioner
+2026-12-22T18:50:11.3653851Z Hosted Compute Agent
+2026-12-22T18:50:11.3654508Z Version: 20261207.648
+2026-12-22T18:50:11.3655182Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-22T18:50:11.3656026Z Build Date: 2026-12-07T12:11:09Z
+2026-12-22T18:50:11.3656777Z Worker ID: {c0e29726-b3c6-4323-abdb-5f3a40244f8e}
+2026-12-22T18:50:11.3657619Z Region: northcentralus
+2026-12-22T18:50:11.3658245Z Cloud: Azure
+2026-12-22T18:50:11.3658794Z ##[endgroup]
+2026-12-22T18:50:11.3660302Z ##[group]Operating System
+2026-12-22T18:50:11.3661404Z Microsoft Windows Server 2025
+2026-12-22T18:50:11.3662062Z 10.0.26100
+2026-12-22T18:50:11.3662617Z Datacenter
+2026-12-22T18:50:11.3663169Z ##[endgroup]
+2026-12-22T18:50:11.3663756Z ##[group]Runner Image
+2026-12-22T18:50:11.3664454Z Image: windows-2025-vs2026
+2026-12-22T18:50:11.3665106Z Version: 20261213.340.1
+2026-12-22T18:50:11.3666797Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-22T18:50:11.3668892Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-22T18:50:11.3670179Z ##[endgroup]
+2026-12-22T18:50:11.3671469Z ##[group]GITHUB_TOKEN Permissions
+2026-12-22T18:50:11.3673440Z Contents: read
+2026-12-22T18:50:11.3674061Z Metadata: read
+2026-12-22T18:50:11.3674680Z ##[endgroup]
+2026-12-22T18:50:11.3676845Z Secret source: Actions
+2026-12-22T18:50:11.3677853Z Cache mode: write
+2026-12-22T18:50:11.3678646Z Prepare workflow directory
+2026-12-22T18:50:11.4033944Z Prepare all required actions
+2026-12-22T18:50:11.4091209Z Getting action download info
+2026-12-22T18:50:11.7597116Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-22T18:50:11.9489398Z Complete job name: The rest of the libraries
+2026-12-22T18:50:12.0662211Z ##[group]Run actions/cache/restore@v4
+2026-12-22T18:50:12.0663152Z with:
+2026-12-22T18:50:12.0663571Z   path: C:\LuxGram\Libraries
+C:\LuxGram\ThirdParty
+
+2026-12-22T18:50:12.0664085Z   key: libraries-35d2e1729da658e9-ready
+2026-12-22T18:50:12.0664842Z   lookup-only: true
+2026-12-22T18:50:12.0665207Z   enableCrossOsArchive: false
+2026-12-22T18:50:12.0665604Z   fail-on-cache-miss: false
+2026-12-22T18:50:12.0666197Z env:
+2026-12-22T18:50:12.0666504Z   PLACE: C:\LuxGram
+2026-12-22T18:50:12.0666855Z   LIBRARIES: C:\LuxGram\Libraries\win64
+2026-12-22T18:50:12.0667277Z   SKIP_DUMPSYMS: 1
+2026-12-22T18:50:12.0667615Z   PYTHONUTF8: 1
+2026-12-22T18:50:12.0667936Z   LC_ALL: C
+2026-12-22T18:50:12.0668245Z ##[endgroup]
+2026-12-22T18:50:12.1911874Z (node:8164) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-22T18:50:12.1913748Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-22T18:50:12.4100834Z Cache hit for: libraries-35d2e1729da658e9-ready
+2026-12-22T18:50:12.4102302Z Lookup only - skipping download
+2026-12-22T18:50:12.4186440Z Cache found and can be restored from key: libraries-35d2e1729da658e9-ready
+2026-12-22T18:50:12.4498202Z Cleaning up orphan processes
+2026-12-22T18:50:12.4599118Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

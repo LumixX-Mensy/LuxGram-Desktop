@@ -1,0 +1,40 @@
+Look what is new: success 2026-12-22T17:15:39Z 2026-12-22T17:15:49Z
+   1 Set up job: success 2026-12-22T17:15:40Z 2026-12-22T17:15:42Z
+   2 Run actions/checkout@v5: success 2026-12-22T17:15:42Z 2026-12-22T17:15:43Z
+   3 Run build=$(sed -n 's/^constexpr auto kBuild = \([0-9]*\);.*/\1/p' Telegram/SourceFiles/ayu/features/lux/lux_update.cpp): success 2026-12-22T17:15:43Z 2026-12-22T17:15:46Z
+   6 Post Run actions/checkout@v5: success 2026-12-22T17:15:46Z 2026-12-22T17:15:46Z
+   7 Complete job: success 2026-12-22T17:15:46Z 2026-12-22T17:15:46Z
+Libraries: success 2026-12-22T17:15:52Z 2026-12-22T18:50:06Z
+   1 Set up job: success 2026-12-22T17:15:53Z 2026-12-22T17:15:53Z
+   2 Are they ready: success 2026-12-22T17:15:53Z 2026-12-22T17:15:54Z
+   3 Take what was built before: success 2026-12-22T17:15:54Z 2026-12-22T17:16:39Z
+   4 Sources: success 2026-12-22T17:16:39Z 2026-12-22T17:17:59Z
+   5 Build the libraries: success 2026-12-22T17:17:59Z 2026-12-22T18:46:54Z
+   6 Keep only what is needed: success 2026-12-22T18:46:54Z 2026-12-22T18:48:14Z
+   7 Save them: success 2026-12-22T18:48:14Z 2026-12-22T18:50:03Z
+   8 Save the part that is done: skipped 2026-12-22T18:50:03Z 2026-12-22T18:50:03Z
+   9 Complete job: success 2026-12-22T18:50:03Z 2026-12-22T18:50:04Z
+The rest of the libraries: success 2026-12-22T18:50:10Z 2026-12-22T18:50:14Z
+   1 Set up job: success 2026-12-22T18:50:11Z 2026-12-22T18:50:11Z
+   2 Are they ready: success 2026-12-22T18:50:11Z 2026-12-22T18:50:12Z
+   3 Take what was built before: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   4 Sources: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   5 Build the libraries: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   6 Keep only what is needed: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   7 Save them: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   8 Save the part that is done: skipped 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+   9 Complete job: success 2026-12-22T18:50:12Z 2026-12-22T18:50:12Z
+Windows: success 2026-12-22T18:50:16Z 2026-12-22T21:44:19Z
+   1 Set up job: success 2026-12-22T18:50:17Z 2026-12-22T18:50:18Z
+   2 Libraries: success 2026-12-22T18:50:18Z 2026-12-22T18:51:49Z
+   3 Sources: success 2026-12-22T18:51:49Z 2026-12-22T18:52:46Z
+   4 Build: success 2026-12-22T18:52:46Z 2026-12-22T21:43:30Z
+   5 Look whether it works: success 2026-12-22T21:43:30Z 2026-12-22T21:43:59Z
+   6 Pack: success 2026-12-22T21:43:59Z 2026-12-22T21:44:18Z
+   7 Run actions/upload-artifact@v4: skipped 2026-12-22T21:44:18Z 2026-12-22T21:44:18Z
+   8 Run actions/upload-artifact@v4: skipped 2026-12-22T21:44:18Z 2026-12-22T21:44:18Z
+   9 Complete job: success 2026-12-22T21:44:18Z 2026-12-22T21:44:18Z
+report: null 2026-12-22T21:44:26Z null
+   1 Set up job: success 2026-12-22T21:44:27Z 2026-12-22T21:44:27Z
+   2 Run mkdir log && cd log && git init -q: null 2026-12-22T21:44:27Z null
+Give it to everybody: skipped 2026-12-22T21:44:20Z 2026-12-22T21:44:19Z
