@@ -6,6 +6,7 @@
 # The first run builds Qt, FFmpeg and the other libraries, it takes hours. After that they are taken from the cache.
 name: Build
 
+# GitHub does not start this after a push that replaces the whole history. Then press Run workflow on the page Actions.
 on:
   push:
     branches: [main]
