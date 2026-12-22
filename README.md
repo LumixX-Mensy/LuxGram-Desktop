@@ -38,6 +38,12 @@ There is nothing to install. Windows may warn that it does not know the author: 
 - Ten styles: Classic, Bright day, Night, Dark blue, Arctic, Hacker, Snowfall with falling snow, Sunset, GTA 6 and Liquid glass with see-through menus and panels.
 - Shape of avatars, rounding of messages, size of stickers, fonts, an app icon in eight colors.
 
+**Voice changer**
+
+- Five voices for voice and video messages: child, girl, man, rough man and demon. The voice is chosen in the settings or with the mask button while you record.
+- An artificial voice says your words, your own one isn't in the message at all, so no program can bring it back. The words, the accent and the manner of speaking stay: somebody who knows you well may guess by them.
+- Everything happens on your device, the sound isn't sent anywhere for this.
+
 **Video messages**
 
 - The usual circle or a square with the whole frame, with a choice of size and quality.

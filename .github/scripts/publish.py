@@ -99,7 +99,9 @@ else:
 # The page comes last: if something above goes wrong, the next run sees that there is no page yet and does everything again.
 asset = work / name
 asset.write_bytes(data)
+# Nobody sees this line. The computer of the author looks for it: from then on it sends only the sources and leaves the rest to GitHub.
+mark = '\n\n<!-- built by GitHub -->' if os.environ.get('MODE') == 'release' else ''
 if subprocess.run(['gh', 'release', 'view', 'build-%d' % build, '--repo', repo], capture_output=True).returncode:
     run('gh', 'release', 'create', 'build-%d' % build, str(asset), '--repo', repo, '--target', os.environ['GITHUB_SHA'],
-        '--title', 'LuxGram %s, сборка %d' % (version, build), '--notes', news or 'LuxGram %s' % version, '--latest')
+        '--title', 'LuxGram %s, сборка %d' % (version, build), '--notes', (news or 'LuxGram %s' % version) + mark, '--latest')
     print('release: build-%d' % build)

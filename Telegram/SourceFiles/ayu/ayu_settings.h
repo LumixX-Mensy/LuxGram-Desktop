@@ -393,6 +393,7 @@ public:
 	[[nodiscard]] bool luxRoundInfo() const { return _luxRoundInfo.current(); }
 	[[nodiscard]] int luxRoundSide() const { return _luxRoundSide.current(); }
 	[[nodiscard]] int luxRoundBitrate() const { return _luxRoundBitrate.current(); }
+	[[nodiscard]] int luxVoice() const { return _luxVoice.current(); }
 
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
@@ -505,6 +506,7 @@ public:
 	void setLuxRoundInfo(bool val);
 	void setLuxRoundSide(int val);
 	void setLuxRoundBitrate(int val);
+	void setLuxVoice(int val);
 
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeValue() const { return _useGlobalGhostMode.value(); }
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeChanges() const { return _useGlobalGhostMode.changes(); }
@@ -730,6 +732,8 @@ public:
 	[[nodiscard]] rpl::producer<int> luxRoundSideChanges() const { return _luxRoundSide.changes(); }
 	[[nodiscard]] rpl::producer<int> luxRoundBitrateValue() const { return _luxRoundBitrate.value(); }
 	[[nodiscard]] rpl::producer<int> luxRoundBitrateChanges() const { return _luxRoundBitrate.changes(); }
+	[[nodiscard]] rpl::producer<int> luxVoiceValue() const { return _luxVoice.value(); }
+	[[nodiscard]] rpl::producer<int> luxVoiceChanges() const { return _luxVoice.changes(); }
 
 	friend void to_json(nlohmann::json &j, const AyuSettings &s);
 	friend void from_json(const nlohmann::json &j, AyuSettings &s);
@@ -851,6 +855,7 @@ private:
 	rpl::variable<bool> _luxRoundInfo = true;
 	rpl::variable<int> _luxRoundSide = 400;
 	rpl::variable<int> _luxRoundBitrate = 0;
+	rpl::variable<int> _luxVoice = 0;
 
 	rpl::variable<bool> _useGlobalGhostMode = true;
 	std::map<uint64, std::unique_ptr<GhostModeAccountSettings>> _ghostAccounts;

@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_record_bar.h"
 
 #include "api/api_send_progress.h"
+#include "ayu/features/lux/lux_text.h"
+#include "ayu/features/lux/lux_voice_button.h"
 #include "base/event_filter.h"
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
@@ -2578,10 +2580,179 @@ void VoiceRecordBar::updateLockGeometry() {
 	}
 }
 
+void VoiceRecordBar::showVoiceButton() {
+	if (!_voiceButton) {
+		_voiceButton = std::make_unique<Lux::VoiceButton>(
+			_outerContainer,
+			_st,
+			[st = &_st.lock](QPainter &p, QRect rect) {
+				return DrawLockCircle(p, rect, *st, 1.);
+			},
+			[=](int voice) { chooseVoice(voice); });
+	}
+	_voiceButton->setVoice(_recordingVoice);
+	_voiceButton->show();
+}
+
+void VoiceRecordBar::setRecordingVoice(int voice) {
+	_recordingVoice = voice;
+	AyuSettings::getInstance().setLuxVoice(voice);
+	if (_voiceButton) {
+		_voiceButton->setVoice(voice);
+	}
+}
+
+void VoiceRecordBar::setVoiceChanging(bool changing) {
+	_voiceChanging = changing;
+	if (_voiceButton) {
+		_voiceButton->setChanging(changing);
+	}
+}
+
+void VoiceRecordBar::chooseVoice(int voice) {
+	if (voice == _recordingVoice || _voiceChanging || !isActive()) {
+		return;
+	}
+	const auto forNext = [&](const QString &reason) {
+		AyuSettings::getInstance().setLuxVoice(voice);
+		_show->showToast(reason
+			+ Lux::Text(" The voice of the next one: ", " Голос следующей: ")
+			+ Lux::VoiceName(voice)
+			+ '.');
+	};
+	if (!_recordingVideo) {
+		const auto duration = _recordingSamples * crl::time(1000)
+			/ ::Media::Player::kDefaultFrequency;
+		if (!_resumePrefixData.content.isEmpty() || _resumeFromTrimmedListen) {
+			forNext(Lux::Text(
+				"This recording was cut, its voice can't be changed any more.",
+				"Эту запись обрезали, голос у неё уже не сменить."));
+		} else if (duration > Lux::kVoiceChangeTill) {
+			forNext(Lux::Text(
+				"The recording is longer than 5 minutes, its voice can't be "
+				"changed any more.",
+				"Запись длиннее 5 минут, голос у неё уже не сменить."));
+		} else {
+			changeVoice(voice);
+		}
+		return;
+	} else if (_fullRecord) {
+		forNext(Lux::Text(
+			"This recording is finished, its voice can't be changed any more.",
+			"Эта запись закончена, голос у неё уже не сменить."));
+		return;
+	}
+	constexpr auto kNothingToLose = 3 * ::Media::Player::kDefaultFrequency;
+	if (!_paused.current() && _recordingSamples < kNothingToLose) {
+		beginRoundAnew(voice);
+		return;
+	}
+	_show->showBox(Ui::MakeConfirmBox({
+		.text = Lux::Text(
+			"Its beginning is already recorded with the voice before. For the "
+			"other voice the video has to begin again.",
+			"Начало уже записано с прежним голосом. С другим голосом кружок "
+			"придётся начать сначала."),
+		.confirmed = crl::guard(this, [=](Fn<void()> &&close) {
+			beginRoundAnew(voice);
+			close();
+		}),
+		.confirmText = Lux::Text("Start again", "Начать заново"),
+		.title = Lux::Text("Start the video again?", "Начать кружок заново?"),
+	}));
+}
+
+void VoiceRecordBar::changeVoice(int voice) {
+	using namespace ::Media::Capture;
+
+	const auto id = ++_voiceChangeId;
+	const auto paused = _paused.current();
+	setRecordingVoice(voice);
+	setVoiceChanging(true);
+	instance()->changeVoice(voice, crl::guard(&_resultGuard, [=](
+			Result &&data) {
+		if (_voiceChangeId != id) {
+			return;
+		}
+		setVoiceChanging(false);
+		const auto send = base::take(_sendWhenSpoken);
+		if (!paused || !isListenState()) {
+			return;
+		}
+		auto spoken = ToRoundVideoResult(std::move(data));
+		if (spoken.content.isEmpty()) {
+			stop(false); // Close everything.
+			return;
+		}
+		_pausedRawDuration = spoken.duration;
+		_data = std::move(spoken);
+		_listen = createListen(); // The old one tells that it has changed.
+		_listen->requestPaintProgress(1.);
+		if (_liveText) {
+			_liveText->setTrim({}, false);
+		}
+		update();
+		if (send) {
+			requestToSendWithOptions(*send);
+		}
+	}));
+}
+
+void VoiceRecordBar::beginRoundAnew(int voice) {
+	using namespace ::Media::Capture;
+
+	if (!isActive()
+		|| !_videoRecorder
+		|| _voiceChanging
+		|| _fullRecord
+		|| _showAnimation.animating()) {
+		return;
+	}
+	const auto id = ++_voiceChangeId;
+	setRecordingVoice(voice);
+	if (_paused.current()) {
+		_data.content = QByteArray();
+		instance()->changeVoice(voice, [](Result &&) {});
+		_resumeRecording(true);
+	} else {
+		// All the sound with the voice before comes earlier than this.
+		setVoiceChanging(true);
+		instance()->changeVoice(voice, crl::guard(this, [=](Result &&) {
+			if (_voiceChangeId != id) {
+				return;
+			}
+			setVoiceChanging(false);
+			if (_videoRecorder && !_paused.current()) {
+				_videoRecorder->startAnew();
+			}
+		}));
+	}
+	_show->showToast(Lux::Text(
+		"The recording began anew, with the other voice.",
+		"Запись началась заново, уже с другим голосом."));
+}
+
+std::unique_ptr<ListenWrap> VoiceRecordBar::createListen() {
+	return std::make_unique<ListenWrap>(
+		this,
+		_st,
+		_send,
+		&_show->session(),
+		&_data,
+		true,
+		_recordingVideo,
+		_cancelFont,
+		[=](VoiceLiveText::Trim trim, bool dragging) {
+			if (_liveText) {
+				_liveText->setTrim(trim, dragging);
+			}
+		});
+}
+
 void VoiceRecordBar::updateTTLGeometry(
 		TTLAnimationType type,
 		float64 progress) {
-	if (!_ttlButton) {
+	if (!_ttlButton && !_voiceButton) {
 		return;
 	}
 	const auto parent = parentWidget();
@@ -2590,9 +2761,27 @@ void VoiceRecordBar::updateTTLGeometry(
 	const auto lockHiddenProgress = (_lockShowing.current() || !_fullRecord)
 		? 0.
 		: (1. - _showLockAnimation.value(0.));
-	const auto ttlFrom = anyTop
-		- _ttlButton->height()
-		- (_ttlButton->height() * (1. - lockHiddenProgress));
+	const auto side = st::historyRecordLockTopShadow.width();
+	const auto ttlFrom = anyTop - side - (side * (1. - lockHiddenProgress));
+	if (_voiceButton) {
+		const auto top = (_ttlButton && !_ttlButton->isHidden())
+			? (ttlFrom - side)
+			: ttlFrom;
+		const auto finalRight = _outerContainer->width()
+			- rect::right(me)
+			+ st::historyRecordLockPosition.x();
+		_voiceButton->moveToRight(
+			((type == TTLAnimationType::RightLeft)
+				? anim::interpolate(
+					-_voiceButton->width(),
+					finalRight,
+					progress)
+				: -_voiceButton->width()),
+			top);
+	}
+	if (!_ttlButton) {
+		return;
+	}
 	if (type == TTLAnimationType::RightLeft) {
 		const auto finalRight = _outerContainer->width()
 			- rect::right(me)
@@ -2716,32 +2905,37 @@ void VoiceRecordBar::init() {
 		}
 	};
 
-	_lock->setClickedCallback([=] {
-		if (isListenState()) {
-			if (_showAnimation.animating() || !applyListenTrimForResume()) {
+	_resumeRecording = [=](bool anew) {
+		if (_showAnimation.animating()
+			|| _voiceChanging
+			|| (!anew && !applyListenTrimForResume())) {
+			return;
+		}
+		startRecording();
+		_showListenAnimation.stop();
+		_showListenAnimation.start([=](float64 value) {
+			_listen->requestPaintProgress(1.);
+			paintShowListenCallback(value);
+			if (!value) {
+				_listen = nullptr;
+				_data = {};
+			}
+		}, 1., 0., st::universalDuration * 2);
+		setLevelAsSend([=] {
+			if (!_paused.current() || _pauseInsteadSend) {
+				stop(true);
 				return;
 			}
-			startRecording();
+			_showAnimation.stop();
 			_showListenAnimation.stop();
-			_showListenAnimation.start([=](float64 value) {
-				_listen->requestPaintProgress(1.);
-				paintShowListenCallback(value);
-				if (!value) {
-					_listen = nullptr;
-					_data = {};
-				}
-			}, 1., 0., st::universalDuration * 2);
-			setLevelAsSend([=] {
-				if (!_paused.current() || _pauseInsteadSend) {
-					stop(true);
-					return;
-				}
-				_showAnimation.stop();
-				_showListenAnimation.stop();
-				pauseCallback(1.);
-				requestToSendWithOptions({});
-			});
+			pauseCallback(1.);
+			requestToSendWithOptions({});
+		});
+	};
 
+	_lock->setClickedCallback([=] {
+		if (isListenState()) {
+			_resumeRecording(false);
 			return;
 		}
 		if (!_lock->isStopState()) {
@@ -2779,6 +2973,7 @@ void VoiceRecordBar::init() {
 			}
 			_ttlButton->show();
 		}
+		showVoiceButton();
 		updateTTLGeometry(TTLAnimationType::RightTopStatic, 0);
 
 		setLevelAsSend([=] { stop(true); });
@@ -2856,6 +3051,7 @@ void VoiceRecordBar::prepareOnSendPress() {
 	_recordingVideo = (_send->type() == Ui::SendButton::Type::Round);
 	_fullRecord = false;
 	_ttlButton = nullptr;
+	_voiceButton = nullptr;
 	clearResumeState();
 	_lock->setRecordingVideo(_recordingVideo);
 }
@@ -3055,6 +3251,7 @@ void VoiceRecordBar::startRecording() {
 	if (!_paused.current()) {
 		_deleted = std::make_shared<bool>(false);
 		_recordingPeer = currentPeer();
+		_recordingVoice = AyuSettings::getInstance().luxVoice();
 	}
 	auto appearanceCallback = [=] {
 		if (_showAnimation.animating()) {
@@ -3121,7 +3318,8 @@ void VoiceRecordBar::startRecording() {
 				(_videoRecorder
 					? _videoRecorder->audioChunkProcessor()
 					: nullptr),
-				(_recognizer ? _recognizer->tap() : nullptr));
+				(_recognizer ? _recognizer->tap() : nullptr),
+				_recordingVoice);
 			if (_lock->isLocked()) {
 				lockRecognizer();
 			}
@@ -3334,6 +3532,8 @@ void VoiceRecordBar::recordUpdated(quint16 level, int samples) {
 void VoiceRecordBar::stop(bool send) {
 	if (isHidden() && !send) {
 		return;
+	} else if (send && _recordingVideo && _voiceChanging) {
+		return; // It begins anew right now.
 	}
 	const auto refused = send && voiceSendRefused();
 	if (refused && !_lock->isLocked()) {
@@ -3373,6 +3573,13 @@ void VoiceRecordBar::finish() {
 	_level->hide();
 	_listen = nullptr;
 
+	++_voiceChangeId;
+	_sendWhenSpoken = std::nullopt;
+	setVoiceChanging(false);
+	if (_voiceButton) {
+		_voiceButton->hide();
+	}
+
 	[[maybe_unused]] const auto s = takeTTLState();
 
 	const auto type = _recordingVideo
@@ -3388,6 +3595,9 @@ void VoiceRecordBar::hideFast() {
 	hide();
 	_lock->hide();
 	_level->hide();
+	if (_voiceButton) {
+		_voiceButton->hide();
+	}
 	[[maybe_unused]] const auto s = takeTTLState();
 	_keyFilterInRecordingState = nullptr;
 }
@@ -3495,7 +3705,7 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 		if (_videoRecorder) {
 			_videoRecorder->hide();
 		}
-		instance()->stop(crl::guard(this, [=](Result &&data) {
+		instance()->cancel(crl::guard(this, [=] {
 			_cancelRequests.fire({});
 		}));
 	} else if (type == StopType::Listen) {
@@ -3557,20 +3767,7 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 
 				window()->raise();
 				window()->activateWindow();
-				_listen = std::make_unique<ListenWrap>(
-					this,
-					_st,
-					_send,
-					&_show->session(),
-					&_data,
-					true,
-					_recordingVideo,
-					_cancelFont,
-					[=](VoiceLiveText::Trim trim, bool dragging) {
-						if (_liveText) {
-							_liveText->setTrim(trim, dragging);
-						}
-					});
+				_listen = createListen();
 				if (_liveText) {
 					_liveText->pause();
 				}
@@ -3750,6 +3947,10 @@ void VoiceRecordBar::drawMessage(QPainter &p, float64 recordActive) {
 }
 
 void VoiceRecordBar::requestToSendWithOptions(Api::SendOptions options) {
+	if (_voiceChanging && isListenState()) {
+		_sendWhenSpoken = options; // As soon as all is spoken anew.
+		return;
+	}
 	if (isListenState()
 		&& !_showAnimation.animating()
 		&& !voiceSendRefused()) {
@@ -3905,7 +4106,8 @@ bool VoiceRecordBar::isRecordingByAnotherBar() const {
 }
 
 bool VoiceRecordBar::isTTLButtonShown() const {
-	return _ttlButton && !_ttlButton->isHidden();
+	return (_ttlButton && !_ttlButton->isHidden())
+		|| (_voiceButton && !_voiceButton->isHidden());
 }
 
 Speech::Recognizer *VoiceRecordBar::recognizer() const {

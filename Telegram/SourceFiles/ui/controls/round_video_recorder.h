@@ -87,6 +87,10 @@ public:
 
 	void pause(Fn<void(RoundVideoResult)> done = nullptr);
 	void resume(RoundVideoPartial partial);
+
+	// What was recorded so far is thrown away, but the camera goes on.
+	void startAnew();
+
 	void hide(Fn<void(RoundVideoResult)> done = nullptr);
 
 	void showPreview(

@@ -274,6 +274,10 @@ set(ayugram_files
         ayu/features/lux/lux_menu.h
         ayu/features/lux/lux_round.cpp
         ayu/features/lux/lux_round.h
+        ayu/features/lux/lux_voice_button.cpp
+        ayu/features/lux/lux_voice_button.h
+        ayu/features/lux/voice/lux_voice.cpp
+        ayu/features/lux/voice/lux_voice.h
         ayu/features/lux/lux_slider.cpp
         ayu/features/lux/lux_slider.h
         ayu/features/lux/lux_scenes.cpp
@@ -349,6 +353,12 @@ if (NOT DESKTOP_APP_DISABLE_SWIFT6)
 endif()
 
 target_precompile_headers(Telegram PRIVATE $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${src_loc}/stdafx.h>)
+
+# The voices of LuxGram, the same file is used on Android.
+set_source_files_properties(${src_loc}/ayu/features/lux/voice/lux_voice.cpp PROPERTIES
+    SKIP_PRECOMPILE_HEADERS ON
+    COMPILE_DEFINITIONS _USE_MATH_DEFINES
+)
 nice_target_sources(Telegram ${src_loc}
 PRIVATE
     ${style_files}

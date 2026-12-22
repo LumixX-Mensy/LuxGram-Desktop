@@ -24,6 +24,14 @@ ayuRepeatMenuIcon: icon {{ "ayu/repeat", menuIconColor }};
 ayuContactsMutualIcon: icon {{ "ayu/contacts_mutual", contactsStatusFg }};
 ayuContactsMutualIconOver: icon {{ "ayu/contacts_mutual", contactsStatusFgOver }};
 
+luxVoiceIcon: icon {{ "ayu/voice-24x24", menuIconColor }};
+luxVoiceOwnIcon: icon {{ "ayu/voice_own-24x24", menuIconColor }};
+luxVoiceChildIcon: icon {{ "ayu/voice_child-24x24", menuIconColor }};
+luxVoiceGirlIcon: icon {{ "ayu/voice_girl-24x24", menuIconColor }};
+luxVoiceManIcon: icon {{ "ayu/voice_man-24x24", menuIconColor }};
+luxVoiceRoughIcon: icon {{ "ayu/voice_rough-24x24", menuIconColor }};
+luxVoiceDemonIcon: icon {{ "ayu/voice_demon-24x24", menuIconColor }};
+
 messageFieldAttachIcon: icon {{ "ayu/message_field/attach", menuIconColor }};
 messageFieldCommandsIcon: icon {{ "ayu/message_field/commands", menuIconColor }};
 messageFieldEmojiIcon: icon {{ "ayu/message_field/emoji", menuIconColor }};

@@ -10,6 +10,7 @@
 #include "ayu/features/lux/lux_mark.h"
 #include "ayu/features/lux/lux_menu.h"
 #include "ayu/features/lux/lux_text.h"
+#include "ayu/features/lux/lux_voice_button.h"
 #include "ayu/ui/boxes/edit_mark_box.h"
 #include "ayu/ui/components/message_preview.h"
 #include "ayu/ui/settings/ayu_builder.h"
@@ -533,6 +534,42 @@ void BuildSending(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addSkip();
 }
 
+void BuildVoice(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	builder.addSubsectionTitle(Lux::TextValue(
+		"Voice changer",
+		"Подмена голоса"));
+
+	auto voices = std::vector<QString>();
+	for (auto i = 0; i != Lux::kVoiceNames; ++i) {
+		voices.push_back(Lux::VoiceName(i));
+	}
+	ayu.addChooseButton({
+		.id = u"ayu/luxVoice"_q,
+		.title = Lux::TextValue(
+			"Voice in voice and video messages",
+			"Голос в голосовых и кружках"),
+		.boxTitle = Lux::TextValue("Voice", "Голос"),
+		.initialSelection = AyuSettings::getInstance().luxVoice(),
+		.options = std::move(voices),
+		.setter = [](int index) {
+			AyuSettings::getInstance().setLuxVoice(index);
+		},
+	});
+
+	builder.addSkip();
+	builder.addDividerText(Lux::TextValue(
+		"An artificial voice says your words, your own one isn't in the "
+		"message at all, so no program can bring it back. The words, the "
+		"accent and the manner of speaking stay: who knows you well may guess "
+		"by them. The voice can also be chosen while recording, with the mask "
+		"above the lock.",
+		"Твои слова произносит искусственный голос, твоего в сообщении нет "
+		"совсем, поэтому никакая программа его не вернёт. Слова, акцент и "
+		"манера говорить остаются: по ним близкий человек может догадаться. "
+		"Голос можно сменить и во время записи, кнопкой с маской над замком."));
+	builder.addSkip();
+}
+
 void BuildRoundVideo(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	static constexpr auto kSides = std::array{ 240, 320, 400, 480, 560, 640 };
 	static constexpr auto kBitrates = std::array{
@@ -650,6 +687,7 @@ const auto kMeta = BuildHelper({
 	BuildMessageFieldElements(builder, ayu);
 	BuildMessageFieldPopups(builder, ayu);
 	BuildSending(builder, ayu);
+	BuildVoice(builder, ayu);
 	BuildRoundVideo(builder, ayu);
 	builder.addSkip();
 });

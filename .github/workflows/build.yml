@@ -262,6 +262,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ needs.look.outputs.build }}
           VERSION: ${{ needs.look.outputs.version }}
+          MODE: ${{ needs.look.outputs.mode }}
           KEY_P12: ${{ secrets.KEY_P12 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |

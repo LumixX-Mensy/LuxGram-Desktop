@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "editor/photo_editor.h"
 
 #include "api/api_stories.h"
+#include "ayu/ayu_settings.h"
 #include "calls/calls_instance.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -853,7 +854,7 @@ void PhotoEditor::startRoundRecording() {
 			}
 		});
 		processor(std::move(chunk));
-	});
+	}, nullptr, AyuSettings::getInstance().luxVoice());
 	_roundRecorder->updated(
 	) | rpl::on_next_error([=](const Ui::RoundVideoRecorder::Update &update) {
 		if (update.finished) {

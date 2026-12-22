@@ -92,6 +92,7 @@ public:
 
 	[[nodiscard]] RoundVideoResult finish();
 	void restart(RoundVideoPartial partial);
+	void startAnew();
 
 private:
 	static constexpr auto kMaxStreams = 2;
@@ -576,17 +577,33 @@ bool RoundVideoRecorder::Private::copyPackets(
 	return true;
 }
 
+void RoundVideoRecorder::Private::startAnew() {
+	if (_format) {
+		deinitEncoding();
+		_result.content = QByteArray();
+		_resultDuration = 0;
+		restart({});
+	}
+}
+
 void RoundVideoRecorder::Private::restart(RoundVideoPartial partial) {
+	const auto anew = partial.video.content.isEmpty();
 	if (_format) {
 		return;
-	} else if (_maxDuration <= 0) {
+	} else if (_maxDuration <= 0 && !anew) {
 		notifyFinished();
 		return;
 	}
 	_previous = std::move(partial.video);
-	_minithumbs = std::move(_previous.minithumbs);
-	_minithumbsCount = _previous.minithumbsCount;
-	Assert(_minithumbSize == _previous.minithumbSize);
+	if (anew) {
+		_previous = {};
+		_minithumbsCount = 0;
+		initMinithumbsCanvas();
+	} else {
+		_minithumbs = std::move(_previous.minithumbs);
+		_minithumbsCount = _previous.minithumbsCount;
+		Assert(_minithumbSize == _previous.minithumbSize);
+	}
 	_maxDuration = kMaxDuration - _previous.duration;
 	_minithumbNextTimestamp = 0;
 	_finished = false;
@@ -1560,6 +1577,19 @@ void RoundVideoRecorder::showPreview(
 	_silentPreview->subscribeToUpdates(updater());
 	_soundedPreview->subscribeToUpdates(updater());
 	_fadePreviewAnimation.start(updater(), 0., 1., kFadeDuration);
+	_preview->update();
+}
+
+void RoundVideoRecorder::startAnew() {
+	if (_paused) {
+		return;
+	}
+	_private.with([](Private &that) {
+		that.startAnew();
+	});
+	_progressAnimation.stop();
+	_progressShown = anim::value();
+	_progress = 0.;
 	_preview->update();
 }
 

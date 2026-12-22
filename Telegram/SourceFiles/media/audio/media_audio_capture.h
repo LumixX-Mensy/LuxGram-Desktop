@@ -61,11 +61,22 @@ public:
 		return _started.changes();
 	}
 
+	// LuxGram: with a voice it is not the own one that gets recorded, see
+	// ayu/features/lux/voice/lux_voice.h.
 	void start(
 		Fn<void(Chunk)> externalProcessing = nullptr,
-		Fn<void(gsl::span<const int16>)> tap = nullptr);
+		Fn<void(gsl::span<const int16>)> tap = nullptr,
+		int voice = 0);
 	void stop(Fn<void(Result&&)> callback = nullptr);
 	void pause(bool value, Fn<void(Result&&)> callback = nullptr);
+
+	// Nobody needs what was recorded.
+	void cancel(Fn<void()> callback);
+
+	// What was said so far is spoken anew with the other voice. In a pause
+	// the callback gets the new recording, otherwise it is only told that all
+	// is spoken. With external processing the voice changes from now on.
+	void changeVoice(int voice, Fn<void(Result&&)> callback);
 
 private:
 	class Inner;

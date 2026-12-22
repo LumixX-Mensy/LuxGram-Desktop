@@ -25,6 +25,10 @@ namespace style {
 struct RecordBar;
 } // namespace style
 
+namespace Lux {
+class VoiceButton;
+} // namespace Lux
+
 namespace Media::Capture {
 enum class Error : uchar;
 } // namespace Media::Capture
@@ -152,6 +156,15 @@ private:
 	void updateLockGeometry();
 	void updateTTLGeometry(TTLAnimationType type, float64 progress);
 
+	// LuxGram: the voice that speaks in the recording can be another one.
+	void showVoiceButton();
+	void chooseVoice(int voice);
+	void changeVoice(int voice);
+	void beginRoundAnew(int voice);
+	void setRecordingVoice(int voice);
+	void setVoiceChanging(bool changing);
+	[[nodiscard]] std::unique_ptr<ListenWrap> createListen();
+
 	void recordUpdated(quint16 level, int samples);
 	void checkTipRequired();
 
@@ -206,6 +219,7 @@ private:
 	const std::unique_ptr<VoiceRecordButton> _level;
 	const std::unique_ptr<CancelButton> _cancel;
 	std::unique_ptr<Ui::AbstractButton> _ttlButton;
+	std::unique_ptr<Lux::VoiceButton> _voiceButton;
 	std::unique_ptr<ListenWrap> _listen;
 
 	Ui::RoundVideoResult _data;
@@ -265,6 +279,12 @@ private:
 	rpl::lifetime _videoCapturerLifetime;
 	bool _recordingVideo = false;
 	bool _fullRecord = false;
+
+	Fn<void(bool anew)> _resumeRecording;
+	int _recordingVoice = 0;
+	bool _voiceChanging = false;
+	int _voiceChangeId = 0;
+	std::optional<Api::SendOptions> _sendWhenSpoken;
 
 	std::unique_ptr<Speech::Recognizer> _recognizer;
 	std::unique_ptr<VoiceLiveText> _liveText;

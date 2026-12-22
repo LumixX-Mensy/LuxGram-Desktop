@@ -669,6 +669,7 @@ void AyuSettings::validate() {
 	validateRange(_luxDeletedColor, 0, 7, defaults._luxDeletedColor);
 	validateRange(_luxRoundSide, 240, 640, defaults._luxRoundSide);
 	validateRange(_luxRoundBitrate, 0, 8000, defaults._luxRoundBitrate);
+	validateRange(_luxVoice, 0, 5, defaults._luxVoice);
 
 	const auto embeddedType = _messageShotSettings._embeddedThemeType.current();
 	const auto embeddedTypeValid = (embeddedType == -1) || (embeddedType >= 0 && embeddedType <= 3); // from Window::Theme::EmbeddedType::DayBlue to Window::Theme::EmbeddedType::NightGreen
@@ -1350,6 +1351,12 @@ void AyuSettings::setLuxRoundBitrate(int val) {
 	save();
 }
 
+void AyuSettings::setLuxVoice(int val) {
+	if (_luxVoice.current() == val) return;
+	_luxVoice = val;
+	save();
+}
+
 void AyuSettings::setLuxTagColors(const QString &val) {
 	if (_luxTagColors.current() == val) return;
 	_luxTagColors = val;
@@ -1496,6 +1503,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxRoundInfo", s._luxRoundInfo.current()},
 		{"luxRoundSide", s._luxRoundSide.current()},
 		{"luxRoundBitrate", s._luxRoundBitrate.current()},
+		{"luxVoice", s._luxVoice.current()},
 		{"messageShotSettings", s._messageShotSettings}
 	};
 }
@@ -1635,6 +1643,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxRoundInfo = ValueOr(j, "luxRoundInfo", defaults._luxRoundInfo.current());
 	s._luxRoundSide = ValueOr(j, "luxRoundSide", defaults._luxRoundSide.current());
 	s._luxRoundBitrate = ValueOr(j, "luxRoundBitrate", defaults._luxRoundBitrate.current());
+	s._luxVoice = ValueOr(j, "luxVoice", defaults._luxVoice.current());
 
 	const auto messageShotSettings = j.find("messageShotSettings");
 	if (messageShotSettings != j.end() && messageShotSettings->is_object()) {

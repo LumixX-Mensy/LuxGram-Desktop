@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/audio/media_audio_capture.h"
 
+#include "ayu/features/lux/voice/lux_voice.h"
 #include "base/timer.h"
 #include "ffmpeg/ffmpeg_utility.h"
 #include "media/audio/media_audio_capture_common.h"
@@ -32,6 +33,14 @@ constexpr auto kStartHighPassQ = 1. / std::numbers::sqrt2;
 constexpr auto kStartRampSamples = kCaptureFrequency * 20 / 1000;
 constexpr auto kStartFilterSamples = kCaptureFrequency * 250 / 1000;
 constexpr auto kStartBlendSamples = kCaptureFrequency * 20 / 1000;
+
+// LuxGram: the own voice stays in the memory while it is recorded, so another
+// voice can be chosen later. Longer recordings keep the voice they have.
+constexpr auto kKeepSamples = int64(5 * 60 * kCaptureFrequency);
+constexpr auto kSpeakSamples = kCaptureFrequency / 10;
+
+// The microphone has a buffer for 200 ms, it must be read in between.
+constexpr auto kSpeakAtOnce = crl::time(30);
 
 struct StartCorrection {
 	bool primed = false;
@@ -148,12 +157,22 @@ public:
 		Fn<void(Update)> updated,
 		Fn<void()> error,
 		Fn<void(Chunk)> externalProcessing,
-		Fn<void(gsl::span<const int16>)> tap);
+		Fn<void(gsl::span<const int16>)> tap,
+		int voice);
 	void stop(Fn<void(Result&&)> callback = nullptr);
 	void pause(bool value, Fn<void(Result&&)> callback);
+	void changeVoice(int voice, Fn<void(Result&&)> callback);
 
 private:
 	void process();
+
+	void setVoice(int voice);
+	void takeSpoken();
+	void forgetOwnVoice();
+	[[nodiscard]] bool speak(bool everything);
+	[[nodiscard]] bool writeCaptured();
+	[[nodiscard]] bool flushForPause();
+	[[nodiscard]] Result pausedResult() const;
 
 	bool initializeFFmpeg();
 	void freeFFmpeg();
@@ -174,7 +193,16 @@ private:
 	struct Private;
 	const std::unique_ptr<Private> d;
 	base::Timer _timer;
-	QByteArray _captured;
+	QByteArray _captured; // What goes to the encoder.
+
+	// LuxGram: what comes from the microphone, only in the memory.
+	QByteArray _fresh;
+	std::vector<int16> _own;
+	int64 _ownSpoken = 0;
+	int64 _total = 0; // With what isn't in _own any more.
+	std::unique_ptr<lux::VoiceChanger> _changer;
+	int64 _changerPending = 0;
+	Fn<void(Result&&)> _voiceChanged;
 
 	bool _paused = false;
 
@@ -197,7 +225,8 @@ Instance::Instance() : _inner(std::make_unique<Inner>(&_thread)) {
 
 void Instance::start(
 		Fn<void(Chunk)> externalProcessing,
-		Fn<void(gsl::span<const int16>)> tap) {
+		Fn<void(gsl::span<const int16>)> tap,
+		int voice) {
 	_updates.fire_done();
 	const auto id = Audio::Current().captureDeviceId();
 	InvokeQueued(_inner.get(), [=] {
@@ -209,7 +238,7 @@ void Instance::start(
 			crl::on_main(this, [=] {
 				_updates.fire_error(Error::Other);
 			});
-		}, externalProcessing, tap);
+		}, externalProcessing, tap, voice);
 		crl::on_main(this, [=] {
 			_started = true;
 		});
@@ -243,6 +272,26 @@ void Instance::pause(bool value, Fn<void(Result&&)> callback) {
 			}
 			: std::move(callback);
 		_inner->pause(value, std::move(done));
+	});
+}
+
+void Instance::cancel(Fn<void()> callback) {
+	InvokeQueued(_inner.get(), [=] {
+		_inner->stop();
+		crl::on_main(this, [=] {
+			callback();
+			_started = false;
+		});
+	});
+}
+
+void Instance::changeVoice(int voice, Fn<void(Result&&)> callback) {
+	InvokeQueued(_inner.get(), [=] {
+		_inner->changeVoice(voice, [=](Result &&result) {
+			crl::on_main([=, result = std::move(result)]() mutable {
+				callback(std::move(result));
+			});
+		});
 	});
 }
 
@@ -379,7 +428,8 @@ void Instance::Inner::start(
 		Fn<void(Update)> updated,
 		Fn<void()> error,
 		Fn<void(Chunk)> externalProcessing,
-		Fn<void(gsl::span<const int16>)> tap) {
+		Fn<void(gsl::span<const int16>)> tap,
+		int voice) {
 	_externalProcessing = std::move(externalProcessing);
 	_tap = std::move(tap);
 	_updated = std::move(updated);
@@ -412,7 +462,121 @@ void Instance::Inner::start(
 	_timer.callEach(50);
 	_captured.clear();
 	_captured.reserve(kCaptureBufferSlice);
+	forgetOwnVoice();
+	setVoice(voice);
 	DEBUG_LOG(("Audio Capture: started!"));
+}
+
+void Instance::Inner::setVoice(int voice) {
+	_changer = (voice > 0 && voice < lux::kVoices)
+		? std::make_unique<lux::VoiceChanger>(
+			lux::Voice(voice),
+			kCaptureFrequency)
+		: nullptr;
+	_changerPending = 0;
+}
+
+void Instance::Inner::forgetOwnVoice() {
+	ranges::fill(_own, int16(0));
+	_own = std::vector<int16>();
+	_fresh.fill(char(0));
+	_fresh = QByteArray();
+	_ownSpoken = 0;
+	_total = 0;
+}
+
+void Instance::Inner::takeSpoken() {
+	const auto count = int64(_changer->ready());
+	const auto was = _captured.size();
+	_captured.resize(was + count * sizeof(int16));
+	_changer->pull(reinterpret_cast<int16*>(_captured.data() + was), count);
+	_changerPending -= count;
+}
+
+bool Instance::Inner::speak(bool everything) {
+	const auto till = crl::now() + kSpeakAtOnce;
+	const auto size = int64(_own.size());
+	while (_ownSpoken < size) {
+		if (!everything && crl::now() >= till) {
+			return true; // The rest is said the next time.
+		}
+		const auto count = std::min(size - _ownSpoken, int64(kSpeakSamples));
+		const auto from = _own.data() + _ownSpoken;
+		if (_changer) {
+			_changer->push(from, count);
+			_changerPending += count;
+			takeSpoken();
+		} else {
+			_captured.append(
+				reinterpret_cast<const char*>(from),
+				count * sizeof(int16));
+		}
+		_ownSpoken += count;
+		if (!writeCaptured()) {
+			return false;
+		}
+	}
+	if (_total > kKeepSamples && !_own.empty()) {
+		ranges::fill(_own, int16(0));
+		_own.clear();
+		_ownSpoken = 0;
+	}
+	if (!_paused) {
+		if (const auto changed = base::take(_voiceChanged)) {
+			changed({});
+		}
+	}
+	return true;
+}
+
+void Instance::Inner::changeVoice(
+		int voice,
+		Fn<void(Result&&)> callback) {
+	if (const auto previous = base::take(_voiceChanged)) {
+		previous({});
+	}
+	if (!_timer.isActive()) {
+		callback({});
+		return;
+	} else if (_externalProcessing) {
+		setVoice(voice);
+		callback({});
+		return;
+	}
+	if (!_paused) {
+		process();
+		if (!_timer.isActive()) {
+			callback({});
+			return;
+		}
+	}
+	if (_total > int64(_own.size())) {
+		// It is too long, the beginning isn't kept.
+		callback(_paused ? pausedResult() : Result());
+		return;
+	}
+	const auto correction = d->startCorrection;
+	const auto lastUpdate = d->lastUpdate;
+	const auto levelMax = d->levelMax;
+	freeFFmpeg();
+	_captured.clear();
+	_ownSpoken = 0;
+	if (!initializeFFmpeg()) {
+		fail();
+		callback({});
+		return;
+	}
+	d->startCorrection = correction;
+	d->lastUpdate = lastUpdate;
+	d->levelMax = levelMax;
+	setVoice(voice);
+	if (!_paused) {
+		_voiceChanged = std::move(callback);
+	} else if (speak(true) && flushForPause()) {
+		callback(pausedResult());
+	} else {
+		callback({});
+	}
 }
 
 bool Instance::Inner::initializeFFmpeg() {
@@ -579,18 +743,36 @@ void Instance::Inner::freeFFmpeg() {
 	d->waveform.clear();
 }
 
+bool Instance::Inner::flushForPause() {
+	if (writePackets() < 0) {
+		return false;
+	}
+	const auto flushed = av_write_frame(d->fmtContext, nullptr);
+	if (flushed < 0) {
+		LOG(("Audio Error: Unable to flush the muxer for capture, "
+			"error %1").arg(flushed));
+		fail();
+		return false;
+	}
+	return true;
+}
+
+Result Instance::Inner::pausedResult() const {
+	return {
+		.bytes = d->fullSamples ? d->data : QByteArray(),
+		.waveform = (d->fullSamples
+			? CollectWaveform(d->waveform)
+			: VoiceWaveform()),
+		.duration = ((d->fullSamples * crl::time(1000))
+			/ int64(kCaptureFrequency)),
+	};
+}
+
 void Instance::Inner::pause(bool value, Fn<void(Result&&)> callback) {
 	if (_paused != value && _timer.isActive() && !_externalProcessing) {
 		process();
 		if (value) {
-			if (!_timer.isActive() || writePackets() < 0) {
-				return;
-			}
-			const auto flushed = av_write_frame(d->fmtContext, nullptr);
-			if (flushed < 0) {
-				LOG(("Audio Error: Unable to flush the muxer for capture, "
-					"error %1").arg(flushed));
-				fail();
+			if (!_timer.isActive() || !speak(true) || !flushForPause()) {
 				return;
 			}
 		}
@@ -600,14 +782,7 @@ void Instance::Inner::pause(bool value, Fn<void(Result&&)> callback) {
 		return;
 	}
 	if (callback) {
-		callback({
-			.bytes = d->fullSamples ? d->data : QByteArray(),
-			.waveform = (d->fullSamples
-				? CollectWaveform(d->waveform)
-				: VoiceWaveform()),
-			.duration = ((d->fullSamples * crl::time(1000))
-				/ int64(kCaptureFrequency)),
-		});
+		callback(pausedResult());
 	}
 }
 
@@ -620,6 +795,7 @@ void Instance::Inner::stop(Fn<void(Result&&)> callback) {
 	}
 	const auto pausedVoice = base::take(_paused) && !_externalProcessing;
 	_timer.cancel();
+	const auto voiceChanged = base::take(_voiceChanged);
 
 	const auto needResult = (callback != nullptr);
 	const auto hadDevice = (d->device != nullptr);
@@ -634,6 +810,19 @@ void Instance::Inner::stop(Fn<void(Result&&)> callback) {
 		d->device = nullptr;
 	}
 	_tap = nullptr;
+
+	// Say what is left
+	if (needResult && !_externalProcessing && _error && speak(true)) {
+		if (_changer) {
+			_changer->finish();
+			takeSpoken();
+		}
+	}
+	_changer = nullptr;
+	forgetOwnVoice();
+	if (voiceChanged) {
+		voiceChanged({});
+	}
 
 	// Write what is left
 	if (needResult && !_externalProcessing) {
@@ -724,41 +913,46 @@ void Instance::Inner::process() {
 	}
 	if (samples > 0) {
 		// Get samples from OpenAL
-		auto s = _captured.size();
-		auto news = s + static_cast<int>(samples * sizeof(short));
-		if (news / kCaptureBufferSlice > s / kCaptureBufferSlice) {
-			_captured.reserve(((news / kCaptureBufferSlice) + 1) * kCaptureBufferSlice);
-		}
-		_captured.resize(news);
-		alcCaptureSamples(d->device, (ALCvoid *)(_captured.data() + s), samples);
+		_fresh.resize(samples * sizeof(short));
+		alcCaptureSamples(d->device, (ALCvoid *)_fresh.data(), samples);
+		const auto fresh = reinterpret_cast<int16*>(_fresh.data());
 		if (ErrorHappened(d->device)) {
 			fail();
 			return;
 		} else if (_paused) {
-			_captured.resize(s);
 			return;
 		} else if (_externalProcessing) {
+			if (_changer) {
+				_changer->push(fresh, samples);
+				_changerPending += samples;
+				takeSpoken();
+				if (_captured.isEmpty()) {
+					return;
+				}
+			} else {
+				_captured = base::take(_fresh);
+			}
 			_externalProcessing({
-				.finished = crl::now(),
+				.finished = (crl::now()
+					- (_changerPending * 1000 / kCaptureFrequency)),
 				.samples = base::take(_captured),
 				.frequency = kCaptureFrequency,
 			});
 			return;
 		}
 		if (_tap) {
-			_tap(gsl::make_span(
-				reinterpret_cast<const int16*>(_captured.constData() + s),
-				samples));
+			_tap(gsl::make_span((const int16*)fresh, samples));
 		}
-		qint32 samplesFull = d->fullSamples + _captured.size() / sizeof(short);
-		const auto fresh = reinterpret_cast<int16*>(_captured.data() + s);
 		CorrectStart(
 			d->startCorrection,
-			samplesFull - samples,
+			int(std::min(_total, kKeepSamples)),
 			gsl::make_span(fresh, samples));
+		_own.insert(end(_own), fresh, fresh + samples);
+		_total += samples;
+		const auto samplesFull = qint32(_total);
 
 		// Count new recording level and update view
-		for (auto ptr = (const short*)(_captured.constData() + s), end = (const short*)(_captured.constData() + news); ptr < end; ++ptr) {
+		for (auto ptr = fresh, end = fresh + samples; ptr < end; ++ptr) {
 			const auto value = uint16(std::abs(int(*ptr)));
 			if (d->levelMax < value) {
 				d->levelMax = value;
@@ -770,24 +964,31 @@ void Instance::Inner::process() {
 			d->lastUpdate = samplesFull;
 			d->levelMax = 0;
 		}
-		// Write frames
-		int32 framesize = d->srcSamples * d->channels * sizeof(short), encoded = 0;
-		while (_captured.size() >= encoded + framesize) {
-			if (!processFrame(encoded, framesize)) {
-				return;
-			}
-			encoded += framesize;
-		}
-
-		// Collapse the buffer
-		if (encoded > 0) {
-			int32 goodSize = _captured.size() - encoded;
-			memmove(_captured.data(), _captured.constData() + encoded, goodSize);
-			_captured.resize(goodSize);
-		}
 	} else {
 		DEBUG_LOG(("Audio Capture: no samples to capture."));
 	}
+	if (!_paused && !_externalProcessing && !speak(false)) {
+		return;
+	}
+}
+
+bool Instance::Inner::writeCaptured() {
+	// Write frames
+	int32 framesize = d->srcSamples * d->channels * sizeof(short), encoded = 0;
+	while (_captured.size() >= encoded + framesize) {
+		if (!processFrame(encoded, framesize)) {
+			return false;
+		}
+		encoded += framesize;
+	}
+
+	// Collapse the buffer
+	if (encoded > 0) {
+		int32 goodSize = _captured.size() - encoded;
+		memmove(_captured.data(), _captured.constData() + encoded, goodSize);
+		_captured.resize(goodSize);
+	}
+	return true;
 }
 
 bool Instance::Inner::processFrame(int32 offset, int32 framesize) {
