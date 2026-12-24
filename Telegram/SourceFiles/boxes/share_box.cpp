@@ -73,6 +73,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_calls.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
 #include "styles/style_share_box.h"
 
 #include <QtGui/QGuiApplication>
@@ -80,6 +81,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/lux/lux_forward_preview.h"
 #include "ayu/utils/qt_key_modifiers_extended.h"
 
 
@@ -680,6 +682,20 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 	}
 	_menu.emplace(parent, st::popupMenuWithIcons);
 
+	// LuxGram: what will arrive, it changes with the rows under it
+	auto preview = Fn<void(Ui::ForwardOptions)>();
+	if (const auto &ids = _descriptor.forwardOptions.luxIds; !ids.empty()) {
+		const auto selected = _inner->selected();
+		preview = Lux::AddForwardPreview(
+			_menu.get(),
+			(selected.empty()
+				? _descriptor.session->data().history(
+					_descriptor.session->user())
+				: selected.front()->owningHistory()),
+			ids,
+			_comment->entity()->getTextWithAppliedMarkdown(),
+			_forwardOptions);
+	}
 	if (_descriptor.forwardOptions.show) {
 		auto createView = [&](rpl::producer<QString> &&text, bool checked) {
 			auto item = base::make_unique_q<Menu::ItemWithCheck>(
@@ -702,10 +718,20 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 		Ui::FillForwardOptions(
 			std::move(createView),
 			_forwardOptions,
-			[=](Ui::ForwardOptions value) { _forwardOptions = value; },
+			[=](Ui::ForwardOptions value) {
+				_forwardOptions = value;
+				if (preview) {
+					preview(value);
+				}
+			},
 			_menu->lifetime());
 
 		_menu->addSeparator();
+	}
+	if (preview) {
+		_menu->addAction(tr::lng_send_button(tr::now), crl::guard(this, [=] {
+			submit({});
+		}), &st::menuIconSend);
 	}
 
 	using namespace SendMenu;
@@ -735,7 +761,7 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 		sendAction);
 	if (result == SendMenu::FillMenuResult::Prepared) {
 		_menu->popupPrepared();
-	} else if (_descriptor.forwardOptions.show
+	} else if ((_descriptor.forwardOptions.show || preview)
 		&& result != SendMenu::FillMenuResult::Failed) {
 		_menu->popup(QCursor::pos());
 	}
@@ -2483,6 +2509,7 @@ void FastShareMessage(
 			.show = !hasOnlyForcedForwardedInfo
 				&& canShowRichForwardOptions,
 			.dropNames = base::IsExtendedContextMenuModifierPressed(),
+			.luxIds = msgIds,
 		},
 		.moneyRestrictionError = ShareMessageMoneyRestrictionError(),
 	};

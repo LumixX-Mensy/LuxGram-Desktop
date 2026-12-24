@@ -265,6 +265,8 @@ set(ayugram_files
         ayu/features/lux/lux_channel.cpp
         ayu/features/lux/lux_channel.h
         ayu/features/lux/lux_exposure.cpp
+        ayu/features/lux/lux_forward_preview.cpp
+        ayu/features/lux/lux_forward_preview.h
         ayu/features/lux/lux_exposure.h
         ayu/features/lux/lux_corner.cpp
         ayu/features/lux/lux_corner.h

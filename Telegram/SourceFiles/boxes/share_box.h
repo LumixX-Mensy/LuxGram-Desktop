@@ -139,6 +139,7 @@ public:
 			int captionsCount = 0;
 			bool show = false;
 			bool dropNames = false;
+			MessageIdsList luxIds; // LuxGram: for the preview
 		} forwardOptions;
 
 		using MoneyRestrictionError = RecipientMoneyRestrictionError;

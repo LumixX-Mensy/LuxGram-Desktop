@@ -148,6 +148,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/lux/lux_clear.h"
+#include "ayu/features/lux/lux_forward_preview.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/utils/qt_key_modifiers_extended.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -3717,6 +3718,16 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 		}
 		state->menu.emplace(parent, st::popupMenuWithIcons);
 
+		// LuxGram: what will arrive, it changes with the rows under it
+		const auto selected = state->box->collectSelectedRows();
+		const auto preview = Lux::AddForwardPreview(
+			state->menu.get(),
+			session->data().history(selected.empty()
+				? session->user().get()
+				: selected.front().get()),
+			msgIds,
+			field->getTextWithAppliedMarkdown(),
+			state->box->forwardOptions());
 		if (showForwardOptions) {
 			auto createView = [&](
 					rpl::producer<QString> &&text,
@@ -3743,11 +3754,17 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 				state->box->forwardOptions(),
 				[=](Ui::ForwardOptions o) {
 					state->box->setForwardOptions(o);
+					preview(o);
 				},
 				state->menu->lifetime());
 
 			state->menu->addSeparator();
 		}
+		state->menu->addAction(tr::lng_send_button(tr::now), crl::guard(parent, [=] {
+			if (const auto onstack = state->submit) {
+				onstack({});
+			}
+		}), &st::menuIconSend);
 		state->menu->setForcedVerticalOrigin(
 			Ui::PopupMenu::VerticalOrigin::Bottom);
 		SendMenu::FillSendMenu(
