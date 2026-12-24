@@ -1458,7 +1458,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"materialSwitches", s._materialSwitches.current()},
 		{"removeMessageTail", s._removeMessageTail.current()},
 		{"showForwardsCount", s._showForwardsCount.current()},
-		{"disableNotificationsDelay", s._disableNotificationsDelay.current()},
+		{"luxNotifyAtOnce", s._disableNotificationsDelay.current()}, // a new name: before it was off for everybody
 		{"localPremium", s._localPremium.current()},
 		{"showChannelReactions", s._showChannelReactions.current()},
 		{"showGroupReactions", s._showGroupReactions.current()},
@@ -1602,7 +1602,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._materialSwitches = ValueOr(j, "materialSwitches", defaults._materialSwitches.current());
 	s._removeMessageTail = ValueOr(j, "removeMessageTail", defaults._removeMessageTail.current());
 	s._showForwardsCount = ValueOr(j, "showForwardsCount", defaults._showForwardsCount.current());
-	s._disableNotificationsDelay = ValueOr(j, "disableNotificationsDelay", defaults._disableNotificationsDelay.current());
+	s._disableNotificationsDelay = ValueOr(j, "luxNotifyAtOnce", defaults._disableNotificationsDelay.current());
 	s._localPremium = ValueOr(j, "localPremium", defaults._localPremium.current());
 	s._showChannelReactions = ValueOr(j, "showChannelReactions", defaults._showChannelReactions.current());
 	s._showGroupReactions = ValueOr(j, "showGroupReactions", defaults._showGroupReactions.current());

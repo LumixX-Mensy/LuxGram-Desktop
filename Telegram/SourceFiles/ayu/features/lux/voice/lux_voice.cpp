@@ -14,9 +14,10 @@ using Complex = std::complex<float>;
 
 constexpr auto kPi = 3.14159265358979f;
 constexpr auto kTop = 12000.f; // nothing above it is looked at
-constexpr auto kBands = 40;
-constexpr auto kShape = 26; // so many numbers are left of the spectrum
-constexpr auto kGrid = 200;
+constexpr auto kBands = 72;
+constexpr auto kKnown = 26; // so many numbers of the average shape are known
+constexpr auto kShape = 46; // so many numbers are left of the spectrum
+constexpr auto kGrid = 320;
 constexpr auto kKnots = 4; // places in the spectrum which move on their own
 constexpr float kKnotAt[kKnots] = { 500.f, 1300.f, 2600.f, 5000.f };
 
@@ -34,22 +35,25 @@ struct Kind {
 	float tilt; // dB for an octave above 1 kHz
 	float low; // dB below 300 Hz
 	float gain; // dB
+	float presence; // dB around 3 kHz, where words are understood
+	float crisp; // how sharp the formants are, 1: as they were heard
 	float half; // every second step is weaker: a growl
 	float second; // strength of a second voice
 	float secondPitch;
 	float secondSize;
+	float whisper; // strength of a whisper with the size of the second voice
 	float drive; // overload
 	float hall;
 };
 
 constexpr Kind kKinds[kVoices] = {
 	{},
-	//pitch mel   size   breath jitter shim  tilt  low  gain half  second pitch size  drive hall
-	{ 325.f, 1.10f, 1.30f, .06f, .004f, .03f, .5f, -3.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Child
-	{ 228.f, 1.05f, 1.11f, .10f, .004f, .03f, .3f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Girl
-	{ 112.f, .90f, .91f, .03f, .006f, .04f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Man
-	{ 84.f, .70f, .81f, .10f, .022f, .13f, .2f, 3.f, -1.f, .12f, 0.f, 0.f, 0.f, .25f, 0.f }, // Rough
-	{ 58.f, .45f, .68f, .12f, .020f, .10f, .8f, 4.f, -3.f, .35f, .55f, 1.5f, 1.18f, .9f, .30f }, // Demon
+	//pitch mel   size   breath jitter shim  tilt  low  gain pres  crisp half second pitch size whisper drive hall
+	{ 285.f, 1.15f, 1.25f, .05f, .003f, .02f, .3f, -3.f, 0.f, 2.f, 1.06f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Child
+	{ 212.f, 1.05f, 1.08f, .08f, .003f, .02f, .2f, 0.f, 0.f, 1.f, 1.08f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Girl
+	{ 94.f, .85f, .89f, .02f, .004f, .03f, -.4f, 3.f, 0.f, 1.5f, 1.10f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Man
+	{ 78.f, .65f, .82f, .07f, .016f, .09f, 0.f, 4.f, -1.f, 2.5f, 1.10f, .16f, 0.f, 0.f, 0.f, 0.f, .22f, 0.f }, // Rough
+	{ 66.f, .50f, .72f, .04f, .010f, .06f, .3f, 5.f, -4.f, 4.f, 1.15f, .26f, .50f, 1.995f, .80f, .30f, .40f, .34f }, // Demon
 };
 
 // ChaCha20 with a key from the system: nobody can work out by what amounts the voice was moved.
@@ -187,7 +191,7 @@ public:
 		if (_left <= 0.f) {
 			_from = _till;
 			_till = random.flat() * _reach;
-			_whole = _left = .275f + .125f * random.flat();
+			_whole = _left = 2.6f + .9f * random.flat(); // a third of a second was heard as a yo-yo
 		}
 		return Mix(_from, _till, Step(1.f - _left / _whole));
 	}
@@ -221,6 +225,7 @@ struct Layer {
 	float factor = 1.f;
 	float gain = 1.f;
 	bool second = false;
+	bool whisper = false;
 };
 
 } // namespace
@@ -236,9 +241,9 @@ struct VoiceChanger::Private {
 	, speak(look.size()) // long enough for the sound to fade away
 	, reach(look.size() / 2 + thin * 8 + 8)
 	, early(rate / 1500 + 16)
-	, pitchDrift(.7f / 12.f)
-	, sizeDrift(.045f)
-	, knotDrift({ Wander(.05f), Wander(.05f), Wander(.05f), Wander(.04f) }) {
+	, pitchDrift(.08f / 12.f) // more than that sounds as if it swam
+	, sizeDrift(.006f)
+	, knotDrift({ Wander(.008f), Wander(.008f), Wander(.008f), Wander(.008f) }) {
 		const auto taps = thin * 16 + 1;
 		soft.resize(taps);
 		auto sum = 0.f;
@@ -265,11 +270,11 @@ struct VoiceChanger::Private {
 			}
 		}
 		for (auto j = 0; j != kShape; ++j) {
-			meanSum[j] = kNeutral[j] * meanCount;
-			spreadSum[j] = kNeutralSpread[j] * kNeutralSpread[j] * meanCount;
+			meanSum[j] = (j < kKnown) ? kNeutral[j] * meanCount : 0.f;
+			spreadSum[j] = (j < kKnown) ? kNeutralSpread[j] * kNeutralSpread[j] * meanCount : 0.f;
 			// Every recording gets a colour of its own, so two of them cannot be compared.
-			colour[j] = j ? Limit(random.bell(), -2.f, 2.f) * (j < 3 ? .22f : j < 12 ? .13f : .04f) : 0.f;
-			lively[j] = std::exp(.12f * Limit(random.bell(), -2.f, 2.f));
+			colour[j] = j ? Limit(random.bell(), -2.f, 2.f) * (j < 3 ? .20f : j < 12 ? .11f : j < kKnown ? .03f : 0.f) : 0.f;
+			lively[j] = std::exp(.05f * Limit(random.bell(), -2.f, 2.f));
 		}
 		sizeOwn = std::exp(.05f * Limit(random.bell(), -2.f, 2.f));
 		melodyOwn = 1.f + .12f * random.flat();
@@ -281,10 +286,17 @@ struct VoiceChanger::Private {
 			more.second = true;
 			layers.push_back(more);
 		}
+		if (kind.whisper > 0.f) {
+			auto more = Layer();
+			more.gain = kind.whisper;
+			more.second = more.whisper = true;
+			layers.push_back(more);
+		}
 		if (kind.hall > 0.f) {
-			for (const auto ms : { 29.7f, 37.1f, 41.9f, 53.3f }) {
+			for (const auto ms : { 31.7f, 43.1f, 53.9f, 67.3f }) {
 				hall.push_back(std::vector<float>(size_t(ms * rate / 1000.f), 0.f));
 				hallAt.push_back(0);
+				hallSoft.push_back(0.f);
 			}
 		}
 		work.resize(look.size());
@@ -352,6 +364,7 @@ struct VoiceChanger::Private {
 	size_t resultAt = 0;
 	std::vector<std::vector<float>> hall;
 	std::vector<size_t> hallAt;
+	std::vector<float> hallSoft; // the walls swallow the high tones
 
 	template <typename What>
 	void eachOfCharacter(What &&what) {
@@ -589,8 +602,11 @@ struct VoiceChanger::Private {
 			meanCount += 1.f;
 		}
 		for (auto j = 1; j != kShape; ++j) {
+			const auto off = (shape[j] - meanSum[j] / meanCount) * lively[j];
 			const auto spread = std::sqrt(spreadSum[j] / meanCount);
-			shape[j] = kNeutral[j] + colour[j] + (shape[j] - meanSum[j] / meanCount) * Limit(kNeutralSpread[j] / spread, .65f, 1.5f) * lively[j];
+			shape[j] = colour[j] + ((j < kKnown)
+				? (kNeutral[j] + off * Limit(kNeutralSpread[j] / spread, .75f, 1.3f))
+				: off) * ((j > 2) ? kind.crisp : 1.f);
 		}
 		auto grid = std::array<float, kGrid>();
 		for (auto i = 0; i != kGrid; ++i) {
@@ -657,6 +673,10 @@ struct VoiceChanger::Private {
 			if (hz > 1000.f) {
 				value += Db(kind.tilt) * std::log2(hz / 1000.f);
 			}
+			if (hz > 700.f) {
+				const auto away = std::log2(hz / 3000.f) / .7f;
+				value += Db(kind.presence) * std::exp(-away * away);
+			}
 			value += Db(kind.low) * (1.f - Step((hz - 200.f) / 250.f));
 			value -= Db(30.f) * (1.f - Step(hz / 60.f));
 			result[i] = value;
@@ -693,7 +713,7 @@ struct VoiceChanger::Private {
 		for (auto &layer : layers) {
 			while (layer.at < double(till)) {
 				const auto part = Limit(float((layer.at - double(from)) / hop), 0.f, 1.f);
-				const auto voiced = Mix(before.voiced, after.voiced, part);
+				const auto voiced = layer.whisper ? 0.f : Mix(before.voiced, after.voiced, part);
 				if (voiced <= .02f) {
 					step(layer, part, 0.f, float(hop));
 					layer.at += hop;
@@ -787,7 +807,8 @@ struct VoiceChanger::Private {
 					auto &line = hall[j];
 					auto &at = hallAt[j];
 					const auto old = line[at];
-					line[at] = value + old * .62f;
+					hallSoft[j] += (old - hallSoft[j]) * .35f;
+					line[at] = value + hallSoft[j] * .68f;
 					at = (at + 1) % line.size();
 					sum += old;
 				}
