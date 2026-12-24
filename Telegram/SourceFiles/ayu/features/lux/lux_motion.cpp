@@ -6,6 +6,7 @@
 #include "ayu/features/lux/lux_text.h"
 #include "base/random.h"
 #include "base/timer.h"
+#include "core/application.h"
 #include "ui/style/style_core.h"
 #include "ui/ui_utility.h"
 
@@ -25,6 +26,7 @@ constexpr auto kPi = 3.14159265358979;
 // Particles are small and move each frame of the screen. The big lights are
 // soft and slow, they do not need more than this.
 constexpr auto kFrame = crl::time(16);
+constexpr auto kCovered = crl::time(150);
 constexpr auto kSlowFrame = crl::time(33);
 
 // The lights are drawn that much smaller: they have no edges to lose.
@@ -384,6 +386,12 @@ void Moving::tick() {
 	const auto kind = wanted();
 	if (kind == Motion::Off) {
 		refresh();
+		return;
+	} else if (Core::App().luxMediaViewCovers()) {
+		// It is seen through the background of an open photo: there anything
+		// that moves looks like flickering, so it stands still for that time.
+		_last = 0;
+		_timer.callOnce(kCovered);
 		return;
 	}
 	if (isHidden() || geometry() != _window->geometry()) {

@@ -733,6 +733,13 @@ bool Application::isActiveForTrayMenu() const {
 	});
 }
 
+bool Application::luxMediaViewCovers() const {
+	return _mediaView
+		&& _mediaView->isFullScreen()
+		&& !_mediaView->isMinimized()
+		&& !_mediaView->isHidden();
+}
+
 bool Application::hideMediaView() {
 	if (_mediaView
 		&& _mediaView->isFullScreen()

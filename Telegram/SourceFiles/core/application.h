@@ -220,6 +220,7 @@ public:
 
 	// Media view interface.
 	bool hideMediaView();
+	[[nodiscard]] bool luxMediaViewCovers() const; // LuxGram: a photo or a video is over the whole screen
 	[[nodiscard]] Media::View::ShownMediaState mediaViewShown() const;
 	[[nodiscard]] auto mediaViewShownChanges() const
 	-> rpl::producer<Media::View::ShownMediaState>;

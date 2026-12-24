@@ -21,6 +21,7 @@ namespace {
 
 constexpr auto kCount = 90;
 constexpr auto kFrame = crl::time(33);
+constexpr auto kCovered = crl::time(150);
 constexpr auto kLookAgain = crl::time(1000);
 constexpr auto kRestAfter = 45 * crl::time(1000);
 
@@ -177,6 +178,10 @@ void Snow::sleep(bool looking) {
 void Snow::tick() {
 	if (!canSnow()) {
 		sleep(false);
+		return;
+	} else if (Core::App().luxMediaViewCovers()) {
+		_last = 0; // stands still behind an open photo
+		_timer.callOnce(kCovered);
 		return;
 	}
 	const auto rests = resting();
