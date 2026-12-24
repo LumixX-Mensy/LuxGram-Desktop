@@ -39,7 +39,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 5;
+constexpr auto kBuild = 6;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -648,6 +648,10 @@ QString ButtonText() {
 	default:
 		return Text("Update LuxGram", "Обновить LuxGram");
 	}
+}
+
+int Percent() {
+	return Instance ? Instance->percent() : 0;
 }
 
 void Press(not_null<Window::SessionController*> controller) {

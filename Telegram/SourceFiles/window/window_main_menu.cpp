@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
 
+#include "ayu/features/lux/lux_corner.h"
 #include "ayu/features/lux/lux_drawer.h"
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
@@ -596,16 +597,7 @@ void MainMenu::setupUserpicButton() {
 	base::install_event_filter(_userpicButton.data(), [=](not_null<QEvent*> e) {
 		if (e->type() == QEvent::MouseButtonDblClick) {
 			crl::on_main(this, [=] {
-				const auto current = not_null(&_controller->session().account());
-				auto list = Core::App().domain().orderedAccounts();
-				list.erase(ranges::remove_if(list, [](const auto &account) {
-					return !account->sessionExists();
-				}), end(list));
-				const auto i = ranges::find(list, current);
-				if (list.size() > 1 && i != end(list)) {
-					const auto next = (i + 1 == end(list)) ? begin(list) : (i + 1);
-					Core::App().domain().maybeActivate(*next);
-				}
+				Lux::NextAccount(&_controller->session().account());
 			});
 		}
 		return base::EventFilterResult::Continue;

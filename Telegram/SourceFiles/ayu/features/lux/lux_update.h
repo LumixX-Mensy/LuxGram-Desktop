@@ -28,6 +28,7 @@ void Start();
 // "7.5.3 (1)"
 [[nodiscard]] QString Installed();
 [[nodiscard]] QString ButtonText();
+[[nodiscard]] int Percent();
 void Press(not_null<Window::SessionController*> controller);
 
 void Check(Fn<void(bool known)> done);

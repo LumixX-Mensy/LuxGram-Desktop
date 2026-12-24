@@ -31,6 +31,7 @@ struct ReactionId;
 } // namespace Data
 
 namespace Lux {
+class CornerButton;
 class GhostIcons;
 } // namespace Lux
 
@@ -363,6 +364,10 @@ private:
 	object_ptr<Ui::CrossButton> _cancelSearch;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _lockUnlock;
 	object_ptr<Lux::GhostIcons> _ghostIcons = { nullptr };
+	object_ptr<Lux::CornerButton> _nextAccount = { nullptr };
+	object_ptr<Lux::CornerButton> _checkUpdate = { nullptr };
+	bool _nextAccountNeeded = false;
+	bool _checkUpdateNeeded = false;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _addStory;
 
 	std::unique_ptr<Ui::MoreChatsBar> _moreChatsBar;

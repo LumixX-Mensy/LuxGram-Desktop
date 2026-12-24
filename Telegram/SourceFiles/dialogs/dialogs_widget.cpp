@@ -115,6 +115,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/features/lux/lux_channel.h"
+#include "ayu/features/lux/lux_corner.h"
 #include "ayu/features/lux/lux_ghost_icons.h"
 #include "ayu/features/lux/lux_update.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -383,6 +384,24 @@ Widget::Widget(
 		) | rpl::skip(1) | rpl::on_next([=] {
 			updateControlsGeometry();
 		}, _ghostIcons->lifetime());
+
+		using Kind = Lux::CornerButton::Kind;
+		_nextAccount.create(_searchControls, controller, Kind::Account);
+		_checkUpdate.create(_searchControls, controller, Kind::Update);
+		_nextAccount->neededValue(
+		) | rpl::on_next([=](bool needed) {
+			_nextAccountNeeded = needed;
+			if (_updateScrollGeometryCached) {
+				updateControlsGeometry();
+			}
+		}, _nextAccount->lifetime());
+		_checkUpdate->neededValue(
+		) | rpl::on_next([=](bool needed) {
+			_checkUpdateNeeded = needed;
+			if (_updateScrollGeometryCached) {
+				updateControlsGeometry();
+			}
+		}, _checkUpdate->lifetime());
 	}
 
 	_inner->updated(
@@ -4886,11 +4905,28 @@ void Widget::updateControlsGeometry() {
 		? st::dialogsFilterSkip
 		: (st::dialogsFilterPadding.x() + _mainMenu.toggle->width()))
 		+ st::dialogsFilterPadding.x();
-	const auto filterRight = st::dialogsFilterSkip
+	auto filterRight = st::dialogsFilterSkip
 		+ st::dialogsFilterPadding.x()
 		+ ((_ghostIcons && _ghostIcons->width())
 			? (_ghostIcons->width() + st::dialogsFilterPadding.x())
 			: 0);
+	// LuxGram: the search field is more important than the round buttons.
+	const auto cornerSkip = _nextAccount
+		? (_nextAccount->width() + st::dialogsFilterPadding.x())
+		: 0;
+	const auto cornerFits = [&] {
+		return std::max(ratiow, smallw) - filterLeft - filterRight - cornerSkip
+			>= style::ConvertScale(96);
+	};
+	const auto cornerLeft = filterLeft;
+	const auto showNextAccount = _nextAccountNeeded && cornerFits();
+	if (showNextAccount) {
+		filterLeft += cornerSkip;
+	}
+	const auto showCheckUpdate = _checkUpdateNeeded && cornerFits();
+	if (showCheckUpdate) {
+		filterRight += cornerSkip;
+	}
 	const auto filterWidth = std::max(ratiow, smallw)
 		- filterLeft
 		- filterRight;
@@ -4931,9 +4967,24 @@ void Widget::updateControlsGeometry() {
 		searchLeft,
 		st::dialogsFilterPadding.y());
 
+	if (_nextAccount) {
+		_nextAccount->moveToLeft(
+			cornerLeft,
+			(filterAreaHeight - _nextAccount->height()) / 2);
+		_nextAccount->setVisible(showNextAccount && !narrowRatio);
+	}
+	if (_checkUpdate) {
+		_checkUpdate->moveToLeft(
+			filterLeft + filterWidth + st::dialogsFilterPadding.x(),
+			(filterAreaHeight - _checkUpdate->height()) / 2);
+		_checkUpdate->setVisible(showCheckUpdate && !narrowRatio);
+	}
 	if (_ghostIcons) {
 		_ghostIcons->moveToLeft(
-			filterLeft + filterWidth + st::dialogsFilterPadding.x(),
+			filterLeft
+				+ filterWidth
+				+ st::dialogsFilterPadding.x()
+				+ (showCheckUpdate ? cornerSkip : 0),
 			(filterAreaHeight - _ghostIcons->height()) / 2);
 		_ghostIcons->setVisible(!narrowRatio);
 	}
