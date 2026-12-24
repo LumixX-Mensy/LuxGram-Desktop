@@ -16,6 +16,10 @@ struct ReportInput final {
 	std::vector<MsgId> ids;
 	std::vector<StoryId> stories;
 
+	// LuxGram: nothing is reported, the chosen messages stay when all the
+	// others are cleared. See Lux::AskClearForAll.
+	Fn<void(std::vector<FullMsgId>)> exceptions;
+
 	inline bool operator==(const ReportInput &other) const {
 		return optionId == other.optionId && comment == other.comment;
 	}

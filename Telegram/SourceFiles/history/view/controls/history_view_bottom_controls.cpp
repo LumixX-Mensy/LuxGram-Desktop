@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_clear.h"
 #include "ayu/utils/telegram_helpers.h"
 
 
@@ -88,7 +89,9 @@ void BottomControls::setInReportMode(bool value) {
 	updateControlsVisibility();
 }
 
-void BottomControls::updateReportMessagesText(int selectedCount) {
+void BottomControls::updateReportMessagesText(
+		int selectedCount,
+		bool exceptions) {
 	if (!_reportMessages) {
 		return;
 	}
@@ -101,7 +104,9 @@ void BottomControls::updateReportMessagesText(int selectedCount) {
 		_reportMessages->setAttribute(transparent, false);
 		_reportMessages->setColorOverride(std::nullopt);
 	}
-	_reportMessages->setText(selectedCount
+	_reportMessages->setText(exceptions
+		? Lux::ExceptionsButton(selectedCount)
+		: selectedCount
 		? tr::lng_report_messages_count(
 			tr::now,
 			lt_count,

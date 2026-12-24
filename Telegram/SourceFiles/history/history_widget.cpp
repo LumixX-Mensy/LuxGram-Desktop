@@ -238,6 +238,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/ayu_settings.h"
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/lux/lux_clear.h"
 #include "ayu/features/message_shot/message_shot.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "boxes/abstract_box.h"
@@ -5878,11 +5879,16 @@ void HistoryWidget::setupSendMenu(
 			if ((button == _send.get())
 				&& (result.type != SendMenu::Type::Disabled)) {
 				result.aiCompose = _aiRewrite->menuState();
+				result.forward = _forwardPanel->menuState();
 			}
 			return result;
 		},
 		[=](Action value, Details details) {
-			if (value.type == ActionType::CaptionUp
+			if (value.type == ActionType::ForwardNames) {
+				_forwardPanel->toggleNames();
+			} else if (value.type == ActionType::ForwardCaptions) {
+				_forwardPanel->toggleCaptions();
+			} else if (value.type == ActionType::CaptionUp
 				|| value.type == ActionType::CaptionDown
 				|| value.type == ActionType::SpoilerOn
 				|| value.type == ActionType::SpoilerOff
@@ -6671,9 +6677,12 @@ void HistoryWidget::reportSelectedMessages() {
 	}
 	const auto ids = _list->getSelectedItems();
 	const auto done = _chooseForReport->callback;
+	const auto exceptions = _chooseForReport->reportInput.exceptions;
 	clearSelected();
 	controller()->clearChooseReportMessages();
-	if (done) {
+	if (exceptions) {
+		exceptions(ids);
+	} else if (done) {
 		done(ranges::views::all(
 			ids
 		) | ranges::views::transform(&FullMsgId::msg) | ranges::to_vector);
@@ -11751,7 +11760,10 @@ void HistoryWidget::updateTopBarSelection(bool keepFocus) {
 		_reportMessages->setAttribute(transparent, false);
 		_reportMessages->setColorOverride(std::nullopt);
 	}
-	_reportMessages->setText(selectedState.count
+	_reportMessages->setText((_chooseForReport
+		&& _chooseForReport->reportInput.exceptions)
+		? Lux::ExceptionsButton(selectedState.count)
+		: selectedState.count
 		? tr::lng_report_messages_count(
 			tr::now,
 			lt_count,

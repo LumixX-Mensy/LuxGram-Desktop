@@ -99,6 +99,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/lux/lux_chats.h"
+#include "ayu/features/lux/lux_clear.h"
 
 
 namespace {
@@ -1424,7 +1426,9 @@ void MainWidget::showChooseReportMessages(
 			_history->setChooseReportMessagesDetails({}, nullptr);
 		}
 	}
-	controller()->showToast(tr::lng_report_please_select_messages(tr::now));
+	controller()->showToast(reportInput.exceptions
+		? Lux::ExceptionsHint()
+		: tr::lng_report_please_select_messages(tr::now));
 }
 
 void MainWidget::clearChooseReportMessages() {
@@ -1512,6 +1516,14 @@ void MainWidget::showHistory(
 				_controller->window().close();
 			} else if (params.activation != anim::activation::background) {
 				_controller->show(Ui::MakeInformBox(unavailable));
+				_controller->window().activate();
+			}
+			return;
+		}
+		if (Lux::AskChatPassword(_controller, peer, crl::guard(this, [=] {
+			showHistory(peerId, params, showAtMsgId);
+		}))) {
+			if (params.activation != anim::activation::background) {
 				_controller->window().activate();
 			}
 			return;
@@ -2026,6 +2038,12 @@ bool MainWidget::saveSectionInStack(
 void MainWidget::showSection(
 		std::shared_ptr<Window::SectionMemento> memento,
 		const SectionShow &params) {
+	if (Lux::AskChatPassword(
+			_controller,
+			Lux::PeerOfPage(memento.get()),
+			crl::guard(this, [=] { showSection(memento, params); }))) {
+		return;
+	}
 	if (_mainSection && _mainSection->showInternal(
 			memento.get(),
 			params)) {
@@ -2164,6 +2182,11 @@ void MainWidget::showNewSection(
 	using Column = Window::Column;
 
 	if (_controller->window().locked()) {
+		return;
+	} else if (Lux::AskChatPassword(
+			_controller,
+			Lux::PeerOfPage(memento.get()),
+			crl::guard(this, [=] { showNewSection(memento, params); }))) {
 		return;
 	}
 	auto saveInStack = (params.way == SectionShow::Way::Forward);

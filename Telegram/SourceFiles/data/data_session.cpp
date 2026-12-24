@@ -4153,6 +4153,31 @@ void Session::photoApplyFields(
 				}, [](const MTPDvideoSizeEmojiMarkup &) { return 0;
 				}, [](const MTPDvideoSizeStickerMarkup &) { return 0; })
 				: 0));
+
+		// LuxGram: for the choice of the quality in the viewer. The other
+		// letters are for cut photos.
+		auto all = std::vector<ImageWithLocation>();
+		for (const auto &size : sizes) {
+			const auto letter = size.match([](const MTPDphotoSize &data) {
+				return data.vtype().v;
+			}, [](const MTPDphotoSizeProgressive &data) {
+				return data.vtype().v;
+			}, [](const MTPDphotoCachedSize &data) {
+				return data.vtype().v;
+			}, [](const auto &) {
+				return QByteArray();
+			});
+			if (letter.size() == 1 && QByteArray("mxyw").contains(letter[0])) {
+				auto one = Images::FromPhotoSize(_session, data, size);
+				if (one.location.valid()) {
+					all.push_back(std::move(one));
+				}
+			}
+		}
+		ranges::sort(all, ranges::less(), [](const ImageWithLocation &one) {
+			return std::max(one.location.width(), one.location.height());
+		});
+		photo->setAllSizes(std::move(all));
 	}
 }
 

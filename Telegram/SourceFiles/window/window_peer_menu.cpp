@@ -147,6 +147,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/lux/lux_clear.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/utils/qt_key_modifiers_extended.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -2061,6 +2062,11 @@ void Filler::fillProfileActions() {
 	addBlockUser();
 	addBanFromChannel();
 	addReport();
+	if (Lux::CanClearForAll(_peer)) {
+		addClearHistory();
+	} else if (_peer->isUser() && !_peer->isSelf() && !_sublist) {
+		addDeleteChat();
+	}
 	addLeaveChat();
 	addDeleteContact();
 	addDeleteTopic();
@@ -4319,7 +4325,11 @@ Fn<void()> ClearHistoryHandler(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
 	return [=] {
-		if (!controller->showFrozenError()) {
+		if (controller->showFrozenError()) {
+			return;
+		} else if (Lux::CanClearForAll(peer)) {
+			Lux::AskClearForAll(controller, peer);
+		} else {
 			controller->show(Box<DeleteMessagesBox>(peer, true));
 		}
 	};

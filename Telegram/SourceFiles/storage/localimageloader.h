@@ -293,6 +293,7 @@ public:
 		std::shared_ptr<Media::Encode::VideoSource> videoSource;
 		FileLoadTo to;
 		TextWithTags caption;
+		bool circle = false; // Never a square one.
 	};
 
 	explicit FileLoadTask(Args &&args);

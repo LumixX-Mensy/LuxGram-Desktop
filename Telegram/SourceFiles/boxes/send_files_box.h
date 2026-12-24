@@ -236,6 +236,8 @@ private:
 		Ui::SendFilesWay way,
 		bool silent = false) const;
 	void addMenuButton();
+	[[nodiscard]] bool canSendAsCircle() const;
+	void sendAsCircle();
 	void applyBlockChanges();
 	void toggleSpoilers(bool enabled);
 	void setSendLargePhotos(bool enabled);

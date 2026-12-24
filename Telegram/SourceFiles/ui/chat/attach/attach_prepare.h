@@ -122,6 +122,7 @@ struct PreparedFile {
 	crl::time ttlSeconds = 0;
 	bool spoiler = false;
 	bool sendAsVoice = false;
+	bool sendAsCircle = false; // LuxGram.
 	bool selected = false;
 	bool sendLargePhotos = false;
 	std::shared_ptr<Media::Encode::Job> animationJob;

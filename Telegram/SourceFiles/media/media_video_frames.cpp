@@ -29,6 +29,8 @@ struct Source {
 	int rotation = 0;
 };
 
+[[nodiscard]] bool OpenFormat(Source &source, bool withDecoder);
+
 [[nodiscard]] bool OpenSource(
 		Source &source,
 		const QString &path,
@@ -57,6 +59,10 @@ struct Source {
 			nullptr,
 			&ReadFileWrap::Seek);
 	}
+	return OpenFormat(source, withDecoder);
+}
+
+bool OpenFormat(Source &source, bool withDecoder) {
 	if (!source.format) {
 		return false;
 	}
@@ -195,7 +201,9 @@ public:
 	~Extractor();
 
 	[[nodiscard]] bool valid() const;
-	[[nodiscard]] QImage take(crl::time position);
+	[[nodiscard]] QImage take(
+		crl::time position,
+		const Fn<bool()> &hurry = nullptr);
 
 private:
 	[[nodiscard]] bool receiveInto(not_null<AVFrame*> frame);
@@ -294,7 +302,7 @@ bool Extractor::receiveInto(not_null<AVFrame*> frame) {
 	}
 }
 
-QImage Extractor::take(crl::time position) {
+QImage Extractor::take(crl::time position, const Fn<bool()> &hurry) {
 	const auto timeBase = _source.videoStream->time_base;
 	const auto behind = (_decodedPosition < 0)
 		|| (position < _decodedPosition);
@@ -316,7 +324,7 @@ QImage Extractor::take(crl::time position) {
 		av_frame_ref(_kept.get(), _frame.get());
 		has = true;
 		av_frame_unref(_frame.get());
-		if (at < 0 || at >= position) {
+		if (at < 0 || at >= position || (hurry && hurry())) {
 			break;
 		}
 	}
@@ -389,6 +397,58 @@ QImage ExtractFrame(
 		return false;
 	});
 	return result;
+}
+
+struct FrameReader::Private {
+	Input input;
+	ExtractRequest request;
+	Source source;
+	std::unique_ptr<Extractor> extractor;
+
+	static int Read(void *opaque, uint8_t *buffer, int size) {
+		const auto that = static_cast<Private*>(opaque);
+		const auto got = that->input.read(bytes::make_span(buffer, size));
+		return (got > 0) ? got : got ? AVERROR_EXTERNAL : AVERROR_EOF;
+	}
+	static int64_t Seek(void *opaque, int64_t offset, int whence) {
+		const auto &input = static_cast<Private*>(opaque)->input;
+		switch (whence) {
+		case SEEK_SET: return input.seek(offset);
+		case SEEK_CUR: return input.seek(input.offset() + offset);
+		case SEEK_END: return input.seek(input.size + offset);
+		case AVSEEK_SIZE: return input.size;
+		}
+		return -1;
+	}
+};
+
+FrameReader::FrameReader(Input input, QSize box)
+: _private(std::make_unique<Private>()) {
+	const auto that = _private.get();
+	that->input = std::move(input);
+	that->request.box = box;
+	that->source.format = MakeFormatPointer(
+		that,
+		&Private::Read,
+		nullptr,
+		&Private::Seek);
+	if (OpenFormat(that->source, true)) {
+		that->extractor = std::make_unique<Extractor>(
+			that->source,
+			that->request);
+	}
+}
+
+FrameReader::~FrameReader() = default;
+
+bool FrameReader::valid() const {
+	return _private->extractor && _private->extractor->valid();
+}
+
+QImage FrameReader::frame(crl::time position, Fn<bool()> hurry) {
+	return valid()
+		? _private->extractor->take(position, hurry)
+		: QImage();
 }
 
 } // namespace Media::Video

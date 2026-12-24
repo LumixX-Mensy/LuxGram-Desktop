@@ -10,6 +10,7 @@
 #include "ayu/features/translator/ayu_translator.h"
 #include "ayu/ui/ayu_logo.h"
 #include "ayu/features/lux/lux_text.h"
+#include "ayu/features/lux/lux_renew.h"
 #include "ayu/features/lux/lux_update.h"
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_ui_settings.h"
@@ -62,6 +63,7 @@ void init() {
 	InitWorker();
 	InitTranslator();
 	Lux::Update::Start();
+	Lux::WatchOwnProgram();
 }
 
 } // namespace AyuInfra

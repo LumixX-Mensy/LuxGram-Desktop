@@ -266,6 +266,38 @@ void ForwardPanel::editToNextOption() {
 	applyOptions(next);
 }
 
+SendMenu::ForwardState ForwardPanel::menuState() const {
+	using Options = Data::ForwardOptions;
+	const auto &items = _data.items;
+	if (items.empty() || !CanHideForwardAuthor(&_to->session(), items)) {
+		return {};
+	}
+	const auto now = NormalizeForwardOptions(
+		&_to->session(),
+		items,
+		_data.options);
+	return {
+		.senders = (HasDropForwardedInfoSetting(items)
+			? std::max(ItemsForwardSendersCount(items), 1)
+			: 0),
+		.captions = ItemsForwardCaptionsCount(items),
+		.namesHidden = (now != Options::PreserveInfo),
+		.captionsHidden = (now == Options::NoNamesAndCaptions),
+	};
+}
+
+void ForwardPanel::toggleNames() {
+	applyOptions(menuState().namesHidden
+		? Data::ForwardOptions::PreserveInfo
+		: Data::ForwardOptions::NoSenderNames);
+}
+
+void ForwardPanel::toggleCaptions() {
+	applyOptions(menuState().captionsHidden
+		? Data::ForwardOptions::NoSenderNames
+		: Data::ForwardOptions::NoNamesAndCaptions);
+}
+
 void ForwardPanel::paint(
 		QPainter &p,
 		int x,

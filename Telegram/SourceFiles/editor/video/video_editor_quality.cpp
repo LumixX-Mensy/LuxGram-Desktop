@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "editor/video/video_editor_quality.h"
 
-#include "lang/lang_keys.h"
+#include "ayu/features/lux/lux_text.h"
 #include "media/media_video_encode.h"
 
 namespace Editor {
@@ -24,10 +24,14 @@ std::vector<VideoQualityLevel> VideoQualityLevels(QSize edited) {
 	}
 	const auto shorter = std::min(edited.width(), edited.height());
 	for (const auto side : kLevels) {
-		if (side >= shorter) {
+		if (side > shorter) {
 			break;
 		}
-		const auto resolution = Media::Encode::DownscaledSize(edited, side);
+		// LuxGram: the size of the video itself is offered too, it is lighter
+		// than the original when that one has a high bitrate.
+		const auto resolution = (side == shorter)
+			? edited
+			: Media::Encode::DownscaledSize(edited, side);
 		if (resolution.isEmpty()) {
 			continue;
 		}
@@ -40,7 +44,7 @@ std::vector<VideoQualityLevel> VideoQualityLevels(QSize edited) {
 QString VideoQualityLabel(const VideoQualityLevel &level) {
 	return level.shorterSide
 		? (QString::number(level.shorterSide) + 'p')
-		: tr::lng_video_quality_original(tr::now);
+		: Lux::Text("Original", "Исходное");
 }
 
 } // namespace Editor

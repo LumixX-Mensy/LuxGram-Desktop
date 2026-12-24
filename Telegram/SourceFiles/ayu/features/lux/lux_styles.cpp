@@ -2,6 +2,9 @@
 //
 #include "ayu/features/lux/lux_styles.h"
 
+#include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
+#include "ayu/features/lux/lux_motion.h"
 #include "ayu/features/lux/lux_snow.h"
 #include "ayu/features/lux/lux_text.h"
 #include "base/timer.h"
@@ -40,6 +43,7 @@ constexpr auto kResizeDelay = crl::time(220);
 constexpr auto kSizeReserve = 128;
 constexpr auto kBlurPart = 8;
 constexpr auto kBlurRadius = 5;
+constexpr auto kSameLight = 40.;
 
 struct Shown {
 	const Style *style = nullptr;
@@ -584,8 +588,9 @@ void Lay(
 	}
 }
 
-void Install() {
-	Lay(Current.card, {
+template <typename Method>
+void ForEachSeeThrough(Method &&lay) {
+	lay(Current.card, {
 		st::windowBg, st::boxBg, st::boxSearchBg, st::contactsBg, st::introBg,
 		st::dialogsBg, st::topBarBg, st::historyComposeAreaBg,
 		st::historyPinnedBg, st::historyReplyBg, st::historyComposeButtonBg,
@@ -593,18 +598,68 @@ void Install() {
 		st::titleBgActive, st::titleButtonBg, st::titleButtonBgActive,
 		st::titleButtonCloseBg, st::titleButtonCloseBgActive, st::sideBarBg,
 	});
-	Lay(Current.over, {
+	lay(Current.over, {
 		st::windowBgOver, st::contactsBgOver, st::dialogsBgOver,
 		st::lightButtonBgOver, st::historyComposeButtonBgOver,
 		st::titleButtonBgOver, st::titleButtonBgActiveOver, st::searchedBarBg,
 		st::sideBarBgActive,
 	});
-	Lay(Current.page, { st::boxDividerBg });
-	Lay(Current.active, { st::dialogsBgActive });
-	Lay(Current.menu, {
+	lay(Current.page, { st::boxDividerBg });
+	lay(Current.active, { st::dialogsBgActive });
+	lay(Current.menu, {
 		st::emojiPanBg, st::emojiPanCategories, st::emojiPanHeaderBg,
 	});
-	Lay(Current.popup, { st::menuBg });
+	lay(Current.popup, { st::menuBg });
+}
+
+void Install() {
+	const auto any = (Current.style->scene == Scene::Light);
+	ForEachSeeThrough([&](
+			const QBrush &brush,
+			std::initializer_list<style::color> colors) {
+		// A theme that was not made for this may have a dark panel in a light
+		// window, its text would be lost on a glass of the other kind.
+		const auto main = Luma((*colors.begin())->c);
+		for (const auto &color : colors) {
+			if (!any || std::abs(Luma(color->c) - main) < kSameLight) {
+				color->b = brush;
+			}
+		}
+	});
+}
+
+// Gives the plain colors back without a change of the palette.
+void Uninstall() {
+	ForEachSeeThrough([](
+			const QBrush &brush,
+			std::initializer_list<style::color> colors) {
+		for (const auto &color : colors) {
+			color->b = QBrush(color->c);
+		}
+	});
+}
+
+// Liquid glass over a theme without a picture of its own: the colors stay,
+// but soft lights lie behind the window and shine through a little.
+[[nodiscard]] const Style *GlassOver(bool *changed) {
+	static auto result = Style();
+	const auto plain = WithAlpha(st::windowBg->c, 255);
+	const auto night = (Luma(plain) < 128.);
+	const auto page = Blend(plain, QColor(0, 0, 0), night ? 0.30 : 0.05);
+	const auto card = night
+		? WithAlpha(Blend(plain, QColor(255, 255, 255), 0.05), 0x9C)
+		: WithAlpha(plain, 0xA8);
+	const auto fill = WithAlpha(st::windowBgActive->c, 255);
+	if (result.page != page || result.card != card || result.fill != fill) {
+		result.scene = Scene::Light;
+		result.night = night;
+		result.page = page;
+		result.card = card;
+		result.fill = fill;
+		result.edge = night ? C(0x66FFFFFF) : C(0xF2FFFFFF);
+		*changed = true;
+	}
+	return &result;
 }
 
 void RepaintAll() {
@@ -811,9 +866,14 @@ QImage StyleThemeBackground(const QByteArray &content) {
 
 void Dress() {
 	const auto path = CurrentThemePath();
-	const auto style = path ? FindOwn(*path) : nullptr;
+	auto style = path ? FindOwn(*path) : nullptr;
+	auto changed = false;
+	if ((!style || style->scene == Scene::None)
+		&& AyuSettings::getInstance().luxGlass()) {
+		style = GlassOver(&changed);
+	}
 	if (style && style->scene != Scene::None) {
-		if (Current.style != style) {
+		if (Current.style != style || changed) {
 			Render(
 				style,
 				Current.size.isEmpty() ? FirstSize() : Current.size);
@@ -829,16 +889,33 @@ void Dress() {
 	RefreshSnow();
 }
 
+void RefreshGlass() {
+	const auto before = Current.style;
+	Dress();
+	if (Current.style == before) {
+		return; // The style has a picture of its own.
+	} else if (!Current.style) {
+		Uninstall();
+	}
+	style::NotifyPaletteChanged();
+	RepaintAll();
+}
+
 void WatchWindow(not_null<QWidget*> window) {
 	Windows().watch(window);
 	AttachSnow(window);
+	AttachMotion(window);
+	WatchChats(window);
 }
 
 bool PaintChatScene(
 		QPainter &p,
 		not_null<Ui::ChatTheme*> theme,
 		QRect clip) {
-	if (!Current.style || !style::SceneShown() || theme->key()) {
+	if (!Current.style
+		|| (Current.style->scene == Scene::Light) // The wallpaper stays.
+		|| !style::SceneShown()
+		|| theme->key()) {
 		return false;
 	}
 	const auto &paper = Background()->paper();

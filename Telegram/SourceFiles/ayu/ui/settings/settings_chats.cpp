@@ -9,6 +9,7 @@
 #include "lang_auto.h"
 #include "ayu/features/lux/lux_mark.h"
 #include "ayu/features/lux/lux_menu.h"
+#include "ayu/features/lux/lux_seek.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_voice_button.h"
 #include "ayu/ui/boxes/edit_mark_box.h"
@@ -570,6 +571,36 @@ void BuildVoice(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addSkip();
 }
 
+void BuildWatching(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	builder.addSubsectionTitle({
+		.id = u"ayu/luxWatching"_q,
+		.title = Lux::TextValue("Watching videos", "Просмотр видео"),
+	});
+	const auto &steps = Lux::SeekSteps();
+	auto stepNames = std::vector<QString>();
+	for (const auto step : steps) {
+		stepNames.push_back(Lux::SeekStepName(step));
+	}
+	ayu.addChooseButton({
+		.id = u"ayu/luxSeekSeconds"_q,
+		.title = Lux::TextValue(
+			"Buttons under a video skip by",
+			"Кнопки под видео перематывают на"),
+		.boxTitle = Lux::TextValue("Skip by", "Перематывать на"),
+		.initialSelection = int(
+			ranges::find(steps, Lux::SeekSeconds()) - begin(steps)),
+		.options = std::move(stepNames),
+		.setter = [](int index) {
+			Lux::ChooseSeekSeconds(Lux::SeekSteps()[index]);
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(Lux::TextValue(
+		"The same choice opens with a right click on these buttons.",
+		"Тот же выбор открывается правым кликом по этим кнопкам."));
+	builder.addSkip();
+}
+
 void BuildRoundVideo(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	static constexpr auto kSides = std::array{ 240, 320, 400, 480, 560, 640 };
 	static constexpr auto kBitrates = std::array{
@@ -688,6 +719,7 @@ const auto kMeta = BuildHelper({
 	BuildMessageFieldPopups(builder, ayu);
 	BuildSending(builder, ayu);
 	BuildVoice(builder, ayu);
+	BuildWatching(builder, ayu);
 	BuildRoundVideo(builder, ayu);
 	builder.addSkip();
 });

@@ -108,6 +108,15 @@ public:
 		const ImageWithLocation &videoSmall,
 		const ImageWithLocation &videoLarge,
 		crl::time videoStartTime);
+	// LuxGram: all the sizes of the whole photo the server has, the smallest
+	// first. Telegram itself keeps only three of them.
+	void setAllSizes(std::vector<ImageWithLocation> &&sizes) {
+		_allSizes = std::move(sizes);
+	}
+	[[nodiscard]] const std::vector<ImageWithLocation> &allSizes() const {
+		return _allSizes;
+	}
+
 	[[nodiscard]] int validSizeIndex(Data::PhotoSize size) const;
 	[[nodiscard]] int existingSizeIndex(Data::PhotoSize size) const;
 
@@ -190,6 +199,7 @@ private:
 	QByteArray _inlineThumbnailBytes;
 	std::array<Data::CloudFile, Data::kPhotoSizeCount> _images;
 	std::unique_ptr<VideoSizes> _videoSizes;
+	std::vector<ImageWithLocation> _allSizes;
 
 	int32 _dc = 0;
 	uint64 _access = 0;

@@ -7,7 +7,10 @@
 #include "ayu/ayu_settings.h"
 
 #include "ayu/features/filters/filters_cache_controller.h"
+#include "ayu/features/lux/lux_motion.h"
+#include "ayu/features/lux/lux_seek.h"
 #include "ayu/features/lux/lux_snow.h"
+#include "ayu/features/lux/lux_styles.h"
 #include "ayu/features/streamer_mode/streamer_mode.h"
 #include "ayu/features/translator/ayu_translator.h"
 #include "ayu/ui/ayu_logo.h"
@@ -576,6 +579,8 @@ void AyuSettings::importOptions(const QByteArray &content) {
 	settings.validate();
 	Lang::SetExactCounts(settings.luxExactNumbers());
 	save();
+	Lux::RefreshGlass();
+	Lux::RefreshSnow();
 }
 
 GhostModeAccountSettings &AyuSettings::ghost(not_null<Main::Session*> session) {
@@ -1237,6 +1242,32 @@ void AyuSettings::setAvatarCorners(int val) {
 	save();
 }
 
+void AyuSettings::setLuxGlass(bool val) {
+	if (_luxGlass.current() == val) return;
+	_luxGlass = val;
+	save();
+	Lux::RefreshGlass();
+}
+
+void AyuSettings::setLuxSleigh(bool val) {
+	if (_luxSleigh.current() == val) return;
+	_luxSleigh = val;
+	save();
+}
+
+void AyuSettings::setLuxPhotoSide(int val) {
+	if (_luxPhotoSide.current() == val) return;
+	_luxPhotoSide = val;
+	save();
+}
+
+void AyuSettings::setLuxMotion(int val) {
+	if (_luxMotion.current() == val) return;
+	_luxMotion = val;
+	save();
+	Lux::RefreshMotion();
+}
+
 void AyuSettings::setLuxSnow(bool val) {
 	if (_luxSnow.current() == val) return;
 	_luxSnow = val;
@@ -1498,6 +1529,11 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxRoundZoom", s._luxRoundZoom.current()},
 		{"luxTagColors", s._luxTagColors.current()},
 		{"luxSnow", s._luxSnow.current()},
+		{"luxGlass", s._luxGlass.current()},
+		{"luxSleigh", s._luxSleigh.current()},
+		{"luxPhotoSide", s._luxPhotoSide.current()},
+		{"luxMotion", s._luxMotion.current()},
+		{"luxSeekSeconds", Lux::SeekSeconds()},
 		{"luxHidePhone", s._luxHidePhone.current()},
 		{"luxExactNumbers", s._luxExactNumbers.current()},
 		{"luxAskBeforeCall", s._luxAskBeforeCall.current()},
@@ -1640,6 +1676,11 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxRoundZoom = ValueOr(j, "luxRoundZoom", defaults._luxRoundZoom.current());
 	s._luxTagColors = ValueOr(j, "luxTagColors", defaults._luxTagColors.current());
 	s._luxSnow = ValueOr(j, "luxSnow", defaults._luxSnow.current());
+	s._luxGlass = ValueOr(j, "luxGlass", defaults._luxGlass.current());
+	s._luxSleigh = ValueOr(j, "luxSleigh", defaults._luxSleigh.current());
+	s._luxPhotoSide = std::max(ValueOr(j, "luxPhotoSide", defaults._luxPhotoSide.current()), 0);
+	s._luxMotion = std::max(ValueOr(j, "luxMotion", defaults._luxMotion.current()), 0);
+	Lux::ApplySeekSeconds(ValueOr(j, "luxSeekSeconds", 0));
 	s._luxHidePhone = ValueOr(j, "luxHidePhone", defaults._luxHidePhone.current());
 	s._luxExactNumbers = ValueOr(j, "luxExactNumbers", defaults._luxExactNumbers.current());
 	s._luxAskBeforeCall = ValueOr(j, "luxAskBeforeCall", defaults._luxAskBeforeCall.current());

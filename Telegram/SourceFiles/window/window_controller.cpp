@@ -47,6 +47,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/features/lux/lux_chats.h"
+#include "ayu/features/lux/lux_sleigh.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_story.h"
@@ -173,6 +175,13 @@ void Controller::showAccount(
 		&& prevAccount->sessionExists())
 		? base::make_weak(prevAccount)
 		: base::weak_ptr<Main::Account>();
+	if (prevAccount
+		&& prevAccount != account
+		&& prevSession
+		&& account->sessionExists()
+		&& !Core::App().passcodeLocked()) {
+		Lux::ShowSleigh(_widget.bodyWidget());
+	}
 	_accountLifetime.destroy();
 	_id.account = account;
 	Core::App().checkWindowId(this);
@@ -661,6 +670,7 @@ void Controller::openInMediaView(Media::View::OpenRequest &&request) {
 		auto &ghost = AyuSettings::ghost(&story->session());
 		const auto suggestGhostMode = ghost.suggestGhostModeBeforeViewingStory()
 			&& ghost.sendReadStories()
+			&& (Lux::GhostIn(story->peer()) == Lux::ChatGhost::Common)
 			&& !ghost.sendReadStoriesLocked()
 			&& !ghost.isGhostModeActive();
 		if (suggestGhostMode) {

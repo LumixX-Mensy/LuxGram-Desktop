@@ -811,6 +811,40 @@ FillMenuResult FillSendMenu(
 		? *iconsOverride
 		: st::defaultComposeIcons;
 
+	const auto &forward = details.forward;
+	if (sending && (forward.senders || forward.captions)) {
+		if (forward.senders) {
+			const auto one = (forward.senders == 1);
+			menu->addAction(
+				(forward.namesHidden
+					? (one
+						? tr::lng_forward_action_show_sender
+						: tr::lng_forward_action_show_senders)
+					: (one
+						? tr::lng_forward_action_hide_sender
+						: tr::lng_forward_action_hide_senders))(tr::now),
+				[=] { action({ .type = ActionType::ForwardNames }, details); },
+				(forward.namesHidden
+					? &st::menuIconUserShow
+					: &st::menuIconUserHide));
+		}
+		if (forward.captions) {
+			const auto one = (forward.captions == 1);
+			menu->addAction(
+				(forward.captionsHidden
+					? (one
+						? tr::lng_forward_action_show_caption
+						: tr::lng_forward_action_show_captions)
+					: (one
+						? tr::lng_forward_action_hide_caption
+						: tr::lng_forward_action_hide_captions))(tr::now),
+				[=] { action({ .type = ActionType::ForwardCaptions }, details); },
+				(forward.captionsHidden
+					? &st::menuIconCaptionShow
+					: &st::menuIconCaptionHide));
+		}
+		menu->addSeparator(&st::expandedMenuSeparator);
+	}
 	if (sending && type != Type::Reminder) {
 		const auto &ghost = maybeShow
 			? AyuSettings::ghost(&maybeShow->session())

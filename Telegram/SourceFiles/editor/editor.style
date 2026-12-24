@@ -353,21 +353,20 @@ videoEditorGifIconActive: icon {
 };
 videoEditorGifTooltipMaxWidth: 320px;
 
-videoQualitySliderDotSize: 7px;
-videoQualitySliderDotActiveSize: 11px;
-videoQualitySliderLineWidth: 2px;
-videoQualitySliderLineGap: 4px;
+videoQualitySliderDotSize: 5px;
+videoQualitySliderLine: 24px;
+videoQualitySliderKnob: 30px;
+videoQualitySliderLineTop: 34px;
 videoQualitySliderLabelSkip: 5px;
-videoQualitySliderSideSkip: 18px;
-videoQualitySliderFg: mediaviewPipPlaybackInactive;
-videoQualitySliderActiveFg: mediaviewControlFg;
-videoQualitySliderLabelFg: mediaviewCaptionFg;
-videoQualitySliderLabelActiveFg: mediaviewControlFg;
+videoQualitySliderBadge: size(40px, 24px);
+videoQualitySliderTitle: font(17px semibold);
+videoQualitySliderWeight: font(11px);
 videoQualitySliderStyle: TextStyle(defaultTextStyle) {
 	font: font(12px semibold);
 }
-// videoQualitySliderDotActiveSize + videoQualitySliderLabelSkip + font height
-videoQualitySliderHeight: 32px;
+// videoQualitySliderLineTop + videoQualitySliderKnob
+// + videoQualitySliderLabelSkip + heights of both fonts
+videoQualitySliderHeight: 102px;
 
 videoEditorTimelineTop: 10px;
 photoEditorTimelineSkip: 6px;

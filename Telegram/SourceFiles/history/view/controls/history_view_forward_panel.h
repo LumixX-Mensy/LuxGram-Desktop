@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/weak_ptr.h"
 #include "history/history.h"
+#include "menu/menu_send_details.h"
 #include "ui/text/text.h"
 
 class QPainter;
@@ -49,6 +50,11 @@ public:
 
 	void applyOptions(Data::ForwardOptions options);
 	void editToNextOption();
+
+	// LuxGram: for the menu of the "Send" button.
+	[[nodiscard]] SendMenu::ForwardState menuState() const;
+	void toggleNames();
+	void toggleCaptions();
 
 	[[nodiscard]] const Data::ResolvedForwardDraft &draft() const;
 	[[nodiscard]] const HistoryItemsList &items() const;

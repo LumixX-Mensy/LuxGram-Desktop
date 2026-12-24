@@ -140,6 +140,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 
 
 namespace Window {
@@ -1805,6 +1806,8 @@ SessionController::SessionController(
 		}
 	}
 
+	Lux::LeaveLockedChats(this, _lifetime);
+
 	_chatStyleTheme = _defaultChatTheme;
 	_chatStyle->apply(_defaultChatTheme.get());
 
@@ -2501,7 +2504,14 @@ void SessionController::showForum(
 		const SectionShow &params,
 		MsgId showAtMsgId) {
 	const auto forced = params.forceTopicsList;
-	if (showForumInDifferentWindow(forum, params, showAtMsgId)) {
+	const auto weakForum = base::make_weak(forum);
+	if (Lux::AskChatPassword(this, forum->peer(), [=] {
+		if (const auto strong = weakForum.get()) {
+			showForum(strong, params, showAtMsgId);
+		}
+	})) {
+		return;
+	} else if (showForumInDifferentWindow(forum, params, showAtMsgId)) {
 		return;
 	} else if (!forced && forum->peer()->useSubsectionTabs()) {
 		const auto active = (showAtMsgId == ShowAtUnreadMsgId)
@@ -3392,7 +3402,17 @@ void SessionController::clearChooseReportMessages() const {
 void SessionController::showInNewWindow(
 		SeparateId id,
 		MsgId msgId) {
-	if (!CanShowSeparateWindow(id)) {
+	if (id.thread
+		&& Lux::AskChatPassword(
+			this,
+			id.thread->owningHistory()->peer,
+			[=, weak = base::make_weak(id.thread)] {
+				if (weak.get()) {
+					showInNewWindow(id, msgId);
+				}
+			})) {
+		return;
+	} else if (!CanShowSeparateWindow(id)) {
 		Assert(id.thread != nullptr);
 		showThread(id.thread, msgId, SectionShow::Way::ClearStack);
 		return;

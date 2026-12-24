@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_playback_controls.h"
 
+#include "ayu/features/lux/lux_seek.h"
+#include "ayu/features/lux/lux_seek_preview.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_button.h"
 #include "media/player/media_player_dropdown.h"
@@ -17,7 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/cross_fade_label.h"
 #include "ui/widgets/labels.h"
-#include "ui/cached_round_corners.h"
+#include "ui/painter.h"
 
 #include "styles/style_media_view.h"
 
@@ -37,6 +39,8 @@ PlaybackControls::PlaybackControls(
 , _speedControllable(Media::Audio::SupportsSpeedControl())
 , _qualitiesList(_delegate->playbackControlsQualities())
 , _playPauseResume(this, st::mediaviewPlayButton)
+, _skipBack(this, false)
+, _skipForward(this, true)
 , _playbackSlider(this, st::mediaviewPlayback)
 , _playbackProgress(std::make_unique<PlaybackProgress>())
 , _volumeToggle(this, st::mediaviewVolumeToggle)
@@ -113,6 +117,12 @@ PlaybackControls::PlaybackControls(
 			_delegate->playbackControlsPlay();
 		}
 	});
+	_skipBack->setClickedCallback([=] {
+		_delegate->playbackControlsSkip(-Lux::SeekSeconds());
+	});
+	_skipForward->setClickedCallback([=] {
+		_delegate->playbackControlsSkip(Lux::SeekSeconds());
+	});
 	_fullScreenToggle->addClickHandler([=] {
 		if (_inFullScreen) {
 			_delegate->playbackControlsFromFullScreen();
@@ -136,6 +146,45 @@ PlaybackControls::PlaybackControls(
 		_playbackProgress->setValue(value, false);
 		handleSeekFinished(value);
 	});
+}
+
+void PlaybackControls::setSeekPreview(
+		std::unique_ptr<Lux::SeekPreview> preview) {
+	Expects(!_seekPreview);
+
+	_seekPreview = std::move(preview);
+	_playbackSlider->setMouseTracking(true);
+	_playbackSlider->events(
+	) | rpl::on_next([=](not_null<QEvent*> e) {
+		const auto type = e->type();
+		if (type == QEvent::MouseMove || type == QEvent::MouseButtonPress) {
+			showSeekPreview(static_cast<QMouseEvent*>(e.get())->pos());
+		} else if (type == QEvent::MouseButtonRelease) {
+			const auto at = static_cast<QMouseEvent*>(e.get())->pos();
+			if (!_playbackSlider->rect().contains(at)) {
+				_seekPreview->hide();
+			}
+		} else if (type == QEvent::Hide
+			|| (type == QEvent::Leave && !_playbackSlider->isChanging())) {
+			_seekPreview->hide();
+		}
+	}, _playbackSlider->lifetime());
+}
+
+void PlaybackControls::showSeekPreview(QPoint position) {
+	if (_lastDurationMs <= 0) {
+		return;
+	}
+	const auto progress = _playbackSlider->valueAt(position);
+	_seekPreview->show(
+		std::clamp(
+			crl::time(progress * _lastDurationMs),
+			crl::time(0),
+			_lastDurationMs),
+		mapToParent(QPoint(
+			(_playbackSlider->x()
+				+ std::clamp(position.x(), 0, _playbackSlider->width())),
+			0)));
 }
 
 void PlaybackControls::handleSeekProgress(float64 progress) {
@@ -201,6 +250,9 @@ void PlaybackControls::showAnimated() {
 }
 
 void PlaybackControls::hideAnimated() {
+	if (_seekPreview) {
+		_seekPreview->hide();
+	}
 	startFading([this]() {
 		_fadeAnimation->fadeOut(st::mediaviewHideDuration);
 	});
@@ -492,6 +544,18 @@ void PlaybackControls::resizeEvent(QResizeEvent *e) {
 	_playPauseResume->moveToLeft(
 		(width() - _playPauseResume->width()) / 2,
 		st::mediaviewPlayButtonTop);
+	const auto skipTop = st::mediaviewPlayButtonTop
+		+ (_playPauseResume->height() - _skipBack->height()) / 2;
+	_skipBack->moveToLeft(
+		_playPauseResume->x()
+			- st::mediaviewSkipButtonSkip
+			- _skipBack->width(),
+		skipTop);
+	_skipForward->moveToLeft(
+		_playPauseResume->x()
+			+ _playPauseResume->width()
+			+ st::mediaviewSkipButtonSkip,
+		skipTop);
 
 	auto right = st::mediaviewButtonsRight;
 	if (_speedToggle) {
@@ -517,7 +581,7 @@ void PlaybackControls::updateDownloadProgressPosition() {
 	if (!_downloadProgress) {
 		return;
 	}
-	const auto left = _playPauseResume->x() + _playPauseResume->width();
+	const auto left = _skipForward->x() + _skipForward->width();
 	const auto right = _fullScreenToggle->x();
 	const auto available = right - left;
 	const auto x = left + (available - _downloadProgress->width()) / 2;
@@ -537,7 +601,26 @@ void PlaybackControls::paintEvent(QPaintEvent *e) {
 		_volumeController->setFadeOpacity(1.);
 		_childrenHidden = false;
 	}
-	Ui::FillRoundRect(p, rect(), st::mediaviewSaveMsgBg, Ui::MediaviewSaveCorners);
+	auto hq = PainterHighQualityEnabler(p);
+	const auto line = style::ConvertScaleExact(1.);
+	const auto radius = float64(st::mediaviewPanelRadius);
+	p.setPen(Qt::NoPen);
+	p.setBrush(st::mediaviewSaveMsgBg);
+	p.drawRoundedRect(rect(), radius, radius);
+
+	// Glass: its edge catches the light at two corners.
+	auto light = QLinearGradient(0, 0, height(), height());
+	light.setSpread(QGradient::ReflectSpread);
+	light.setColorAt(0., QColor(255, 255, 255, 96));
+	light.setColorAt(0.5, QColor(255, 255, 255, 28));
+	light.setColorAt(1., QColor(255, 255, 255, 40));
+	p.setPen(QPen(QBrush(light), line));
+	p.setBrush(Qt::NoBrush);
+	p.drawRoundedRect(
+		QRectF(rect()).marginsRemoved(
+			{ line / 2, line / 2, line / 2, line / 2 }),
+		radius - line / 2,
+		radius - line / 2);
 }
 
 void PlaybackControls::mousePressEvent(QMouseEvent *e) {
@@ -552,6 +635,8 @@ bool PlaybackControls::dragging() const {
 	return _volumeController->isChanging()
 		|| _playbackSlider->isChanging()
 		|| _playPauseResume->isOver()
+		|| _skipBack->isOver()
+		|| _skipForward->isOver()
 		|| _volumeToggle->isOver()
 		|| (_speedToggle && _speedToggle->isOver())
 		|| _fullScreenToggle->isOver()

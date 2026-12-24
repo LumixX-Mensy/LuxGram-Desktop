@@ -122,6 +122,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
+#include "ayu/features/lux/lux_circle.h"
 #include "ayu/ayu_worker.h"
 #include "ayu/data/messages_storage.h"
 #include "ayu/features/forward/ayu_forward.h"
@@ -1549,7 +1551,6 @@ void ApiWrap::migrateFail(not_null<PeerData*> peer, const QString &error) {
 void ApiWrap::markContentsRead(
 		const base::flat_set<not_null<HistoryItem*>> &items) {
 	const auto &settings = AyuSettings::getInstance();
-	const auto &ghost = AyuSettings::ghost(&session());
 
 	auto markedIds = QVector<MTPint>();
 	auto channelMarkedIds = base::flat_map<
@@ -1569,7 +1570,7 @@ void ApiWrap::markContentsRead(
 			continue;
 		}
 
-		if (!ghost.sendReadMessages() && !passthrough) {
+		if (!passthrough && !Lux::SendsRead(item->history()->peer)) {
 			continue;
 		}
 
@@ -1607,8 +1608,7 @@ void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 		return;
 	}
 
-	const auto &ghost = AyuSettings::ghost(&session());
-	if (!ghost.sendReadMessages() && !passthrough) {
+	if (!passthrough && !Lux::SendsRead(item->history()->peer)) {
 		return;
 	}
 
@@ -4590,7 +4590,8 @@ void ApiWrap::sendVoiceMessage(
 		crl::time duration,
 		bool video,
 		std::shared_ptr<Media::Encode::VideoSource> videoSource,
-		const SendAction &action) {
+		const SendAction &action,
+		bool circle) {
 	auto scheduledAction = action;
 	applyGhostScheduling(scheduledAction, QString(), 17);
 	const auto caption = TextWithTags();
@@ -4605,6 +4606,7 @@ void ApiWrap::sendVoiceMessage(
 			.videoSource = std::move(videoSource),
 			.to = to,
 			.caption = caption,
+			.circle = circle,
 		}));
 }
 
@@ -4687,6 +4689,10 @@ void ApiWrap::sendFiles(
 	auto tasks = std::vector<std::unique_ptr<Task>>();
 	tasks.reserve(list.files.size());
 	for (auto &file : list.files) {
+		if (file.sendAsCircle) {
+			Lux::SendCircle(_session, file, action);
+			continue;
+		}
 		const auto uploadWithType = !album
 			? type
 			: (file.type == Ui::PreparedFile::Type::Photo

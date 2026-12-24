@@ -271,6 +271,7 @@ private:
 	void playbackControlsFromFullScreen() override;
 	void playbackControlsToPictureInPicture() override;
 	void playbackControlsRotate() override;
+	void playbackControlsSkip(int seconds) override;
 
 	void smtcPlay() override;
 	void smtcPause() override;
@@ -623,6 +624,14 @@ private:
 
 	void validatePhotoImage(Image *image, bool blurred);
 	void validatePhotoCurrentImage();
+
+	// LuxGram: another size of the photo, as the user chose.
+	struct ChosenPhoto;
+	[[nodiscard]] static int LuxPhotoSide(const ImageWithLocation &size);
+	[[nodiscard]] const ImageWithLocation *luxPhotoSize() const;
+	[[nodiscard]] bool luxValidatePhoto();
+	void luxFillPhotoQuality(const Ui::Menu::MenuCallback &addAction);
+	void luxShowPhotoQualities();
 	void tryStartTextRecognition();
 	void refreshRecognitionResult();
 
@@ -699,6 +708,7 @@ private:
 	Media::VideoQuality _quality;
 	QString _documentLoadingTo;
 	std::shared_ptr<Data::PhotoMedia> _photoMedia;
+	std::unique_ptr<ChosenPhoto> _luxPhoto;
 	std::shared_ptr<Data::DocumentMedia> _documentMedia;
 	std::shared_ptr<Data::PhotoMedia> _videoCoverMedia;
 	base::flat_set<std::shared_ptr<Data::PhotoMedia>> _preloadPhotos;

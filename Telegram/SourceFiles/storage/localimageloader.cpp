@@ -550,7 +550,9 @@ FileLoadTask::FileLoadTask(VoiceArgs &&args)
 , _type(args.video ? SendMediaType::Round : SendMediaType::Audio)
 , _videoSource(std::move(args.videoSource))
 , _caption(std::move(args.caption))
-, _square(args.video && AyuSettings::getInstance().luxRoundSquare()) {
+, _square(args.video
+	&& !args.circle
+	&& AyuSettings::getInstance().luxRoundSquare()) {
 }
 
 FileLoadTask::~FileLoadTask() = default;

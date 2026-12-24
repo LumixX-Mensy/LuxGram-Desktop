@@ -16,7 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 
 // AyuGram includes
-#include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 
 
 namespace Api {
@@ -118,8 +118,7 @@ void SendProgressManager::send(const Key &key, int progress) {
 	}
 
 	// AyuGram sendUploadProgress
-	const auto &ghost = AyuSettings::ghost(_session);
-	if (!ghost.sendUploadProgress()) {
+	if (!Lux::SendsTyping(key.history->peer)) {
 		DEBUG_LOG(("[LuxGram] Don't send upload progress"));
 		return;
 	}

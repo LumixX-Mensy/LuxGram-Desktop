@@ -418,7 +418,8 @@ public:
 		crl::time duration,
 		bool video,
 		std::shared_ptr<Media::Encode::VideoSource> videoSource,
-		const SendAction &action);
+		const SendAction &action,
+		bool circle = false); // Round, also when squares are chosen.
 	void sendFiles(
 		Ui::PreparedList &&list,
 		SendMediaType type,

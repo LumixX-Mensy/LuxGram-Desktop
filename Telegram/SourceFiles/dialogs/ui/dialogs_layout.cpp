@@ -52,6 +52,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/features/filters/filters_controller.h"
+#include "ayu/features/lux/lux_chats.h"
 #include "styles/style_ayu_icons.h"
 
 
@@ -1173,6 +1174,23 @@ const style::VerifiedBadge &VerifiedStyle(const PaintContext &context) {
 		: st::dialogsVerifiedColors;
 }
 
+// Only that there is something, no words of it.
+static void PaintCoveredText(
+		QPainter &p,
+		QRect rect,
+		const PaintContext &context) {
+	p.setPen(context.active
+		? st::dialogsTextFgServiceActive
+		: context.selected
+		? st::dialogsTextFgServiceOver
+		: st::dialogsTextFgService);
+	p.setFont(st::dialogsTextFont);
+	p.drawText(
+		rect.x(),
+		rect.y() + st::dialogsTextFont->ascent,
+		st::dialogsTextFont->elided(Lux::CoveredText(), rect.width()));
+}
+
 void RowPainter::Paint(
 		QPainter &p,
 		not_null<const Row*> row,
@@ -1183,6 +1201,7 @@ void RowPainter::Paint(
 	const auto thread = row->thread();
 	const auto sublist = row->sublist();
 	const auto peer = history ? history->peer.get() : nullptr;
+	const auto covered = peer && Lux::ChatHasPassword(peer);
 	const auto badgesState = entry->chatListBadgesState();
 	entry->chatListPreloadData(); // Allow chat list message resolve.
 	const auto canonicalItem = entry->chatListMessage();
@@ -1190,7 +1209,7 @@ void RowPainter::Paint(
 		? history->chatListPreviewMessage()
 		: canonicalItem;
 	const auto cloudDraft = [&]() -> const Data::Draft*{
-		if (!thread) {
+		if (!thread || covered) {
 			return nullptr;
 		}
 		if ((!peer
@@ -1271,6 +1290,10 @@ void RowPainter::Paint(
 				color,
 				context.now)
 			: false;
+		if (covered && !actionWasPainted) {
+			PaintCoveredText(p, rect, context);
+			return;
+		}
 		const auto view = actionWasPainted
 			? nullptr
 			: thread
@@ -1398,6 +1421,13 @@ void RowPainter::Paint(
 			texttop,
 			availableWidth,
 			st::dialogsTextFont->height);
+		const auto itemPeer = item->history()->peer;
+		if (row->searchInChat()
+			? Lux::ChatLocked(itemPeer)
+			: Lux::ChatHasPassword(itemPeer)) {
+			PaintCoveredText(p, itemRect, context);
+			return;
+		}
 		auto &view = row->itemView();
 		if (!view.prepared(item, nullptr, nullptr)) {
 			view.prepare(

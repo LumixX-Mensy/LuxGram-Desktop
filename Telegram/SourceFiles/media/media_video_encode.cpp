@@ -1625,6 +1625,18 @@ private:
 		std::max(EvenDown(size.height()), 2));
 }
 
+// LuxGram: the same size was chosen on purpose, so the video gets lighter.
+[[nodiscard]] bool LighterInTheSameSize(
+		const VideoSource &source,
+		QSize target,
+		float64 fps,
+		int64 sourceBitrate) {
+	return (source.targetShorterSide > 0)
+		&& (std::min(target.width(), target.height())
+			== source.targetShorterSide)
+		&& (sourceBitrate > TargetBitrate(target, fps));
+}
+
 struct GeometryPlan {
 	QSize target;
 	QRect crop;
@@ -2053,6 +2065,7 @@ int64 EstimateTranscodedSize(
 		&& !trimmed
 		&& !limiting
 		&& (target == info.coded)
+		&& !LighterInTheSameSize(source, target, fps, info.videoBitrate)
 		&& info.videoRemuxable;
 	if (copyVideo && info.videoBitrate <= 0) {
 		// Frames are remuxed as they are, so the file barely changes.
@@ -2243,6 +2256,13 @@ struct TranscodeAttempt {
 		&& !trimmed
 		&& !limiting
 		&& (plan.target == coded)
+		&& !LighterInTheSameSize(
+			source,
+			plan.target,
+			fps,
+			(inVideoStream->codecpar->bit_rate > 0)
+				? inVideoStream->codecpar->bit_rate
+				: input->bit_rate)
 		&& ((videoCodecId == AV_CODEC_ID_H264)
 			|| (videoCodecId == AV_CODEC_ID_HEVC));
 

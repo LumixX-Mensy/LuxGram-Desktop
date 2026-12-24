@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 #include "ayu/utils/telegram_helpers.h"
 
 
@@ -348,10 +349,11 @@ void Polls::sendVotes(
 			}
 		}
 		_session->updates().applyUpdates(result);
-		const auto &ghost = AyuSettings::ghost(_session);
-		if (!ghost.sendReadMessages() && ghost.markReadAfterAction()) {
+		if (AyuSettings::ghost(_session).markReadAfterAction()) {
 			if (const auto item = _session->data().message(itemId)) {
-				readHistory(item);
+				if (!Lux::SendsRead(item->history()->peer)) {
+					readHistory(item);
+				}
 			}
 		}
 	}).fail([=](const MTP::Error &error) {

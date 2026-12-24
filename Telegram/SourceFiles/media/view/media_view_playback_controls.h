@@ -26,6 +26,11 @@ class SettingsButton;
 class SpeedController;
 } // namespace Media::Player
 
+namespace Lux {
+class SeekButton;
+class SeekPreview;
+} // namespace Lux
+
 namespace Media::View {
 
 class PlaybackProgress;
@@ -55,6 +60,7 @@ public:
 		virtual void playbackControlsFromFullScreen() = 0;
 		virtual void playbackControlsToPictureInPicture() = 0;
 		virtual void playbackControlsRotate() = 0;
+		virtual void playbackControlsSkip(int seconds) = 0;
 	};
 
 	struct TimestampData {
@@ -71,6 +77,7 @@ public:
 	void updatePlayback(const Player::TrackState &state);
 	void setLoadingProgress(int64 ready, int64 total);
 	void setTimestamps(std::vector<TimestampData> timestamps);
+	void setSeekPreview(std::unique_ptr<Lux::SeekPreview> preview);
 	void setInFullScreen(bool inFullScreen);
 	void updatePlaybackSpeed(float64 speed);
 	void updatePlaybackVolume(float64 volume);
@@ -89,6 +96,7 @@ protected:
 	void mousePressEvent(QMouseEvent *e) override;
 
 private:
+	void showSeekPreview(QPoint position);
 	void handleSeekProgress(float64 progress);
 	void handleSeekFinished(float64 progress);
 
@@ -129,6 +137,8 @@ private:
 	int _loadingPercent = 0;
 
 	object_ptr<Ui::IconButton> _playPauseResume;
+	object_ptr<Lux::SeekButton> _skipBack;
+	object_ptr<Lux::SeekButton> _skipForward;
 	object_ptr<Ui::MediaSlider> _playbackSlider;
 	std::unique_ptr<PlaybackProgress> _playbackProgress;
 	std::unique_ptr<PlaybackProgress> _receivedTillProgress;
@@ -145,6 +155,7 @@ private:
 	int _currentTimestampIndex = -1;
 	std::unique_ptr<Player::SpeedController> _speedController;
 	std::unique_ptr<Ui::FadeAnimation> _fadeAnimation;
+	std::unique_ptr<Lux::SeekPreview> _seekPreview;
 
 };
 

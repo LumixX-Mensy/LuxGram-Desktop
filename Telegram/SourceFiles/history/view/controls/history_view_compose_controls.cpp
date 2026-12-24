@@ -231,6 +231,8 @@ public:
 		not_null<Ui::RpWidget*> button,
 		not_null<QWidget*> parent);
 	void mediaEditManagerApply(SendMenu::Action action);
+	[[nodiscard]] SendMenu::ForwardState forwardMenuState() const;
+	void forwardMenuApply(SendMenu::Action action);
 	[[nodiscard]] bool mediaEditCoverUploading() const;
 
 	[[nodiscard]] bool isDisplayed() const;
@@ -694,6 +696,18 @@ void FieldHeader::setupReplaceHover(
 		not_null<Ui::RpWidget*> button,
 		not_null<QWidget*> parent) {
 	_mediaEditManager.setupReplaceHover(button, parent, _hasSendText, _show);
+}
+
+SendMenu::ForwardState FieldHeader::forwardMenuState() const {
+	return _forwardPanel->menuState();
+}
+
+void FieldHeader::forwardMenuApply(SendMenu::Action action) {
+	if (action.type == SendMenu::ActionType::ForwardNames) {
+		_forwardPanel->toggleNames();
+	} else {
+		_forwardPanel->toggleCaptions();
+	}
 }
 
 void FieldHeader::mediaEditManagerApply(SendMenu::Action action) {
@@ -4453,6 +4467,9 @@ void ComposeControls::setupSendMenu(
 			|| action.type == ActionType::EditCover
 			|| action.type == ActionType::RemoveCover) {
 			_header->mediaEditManagerApply(action);
+		} else if (action.type == ActionType::ForwardNames
+			|| action.type == ActionType::ForwardCaptions) {
+			_header->forwardMenuApply(action);
 		} else if (action.type == ActionType::ReplyToForward) {
 			_replyToForwardRequests.fire({});
 		} else if (action.type == ActionType::AiCompose) {
@@ -4478,6 +4495,9 @@ void ComposeControls::setupSendMenu(
 			auto result = sendButtonMenuDetails();
 			result.replyToForward = (button == _send.get())
 				&& canReplyToForward();
+			if ((button == _send.get()) && (result.type != Type::Disabled)) {
+				result.forward = _header->forwardMenuState();
+			}
 			if (button != _send.get()) {
 				result.aiCompose = AiComposeState::None;
 			}

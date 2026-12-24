@@ -107,6 +107,30 @@ void Glass(Canvas &c) {
 	c.p.fillRect(QRectF(0., 0., w, h), C(0x3D05060F));
 }
 
+// The color of the page with a few weak lights in it, two of them in the
+// accent of the theme.
+void Light(Canvas &c, const Style &style) {
+	const auto w = c.w;
+	const auto h = c.h;
+	const auto r = std::max(std::min(w, h * 1.3), h * 0.42);
+	const auto part = style.night ? 1. : 0.62;
+	const auto light = [&](
+			float64 x,
+			float64 y,
+			float64 radius,
+			QColor color,
+			int alpha) {
+		color.setAlpha(int(alpha * part));
+		Glow(c, w * x, h * y, r * radius, color.rgba());
+	};
+	c.p.fillRect(QRectF(0., 0., w, h), style.page);
+	light(0.05, 0.05, 0.80, style.fill, 0x6B);
+	light(1.02, 0.27, 0.72, C(0xFF8A5BFF), 0x52);
+	light(-0.02, 0.52, 0.70, C(0xFF14B8C4), 0x42);
+	light(1.00, 0.76, 0.76, style.fill, 0x57);
+	light(0.12, 0.99, 0.66, C(0xFFB04BFF), 0x47);
+}
+
 void Fir(Canvas &c, float64 x, float64 ground, float64 height) {
 	for (auto i = 0; i != 4; ++i) {
 		const auto top = ground - height + height * 0.19 * i;
@@ -455,6 +479,7 @@ void PaintScene(QPainter &p, const Style &style, QSizeF size) {
 	p.setPen(Qt::NoPen);
 	switch (style.scene) {
 	case Scene::Glass: Glass(canvas); break;
+	case Scene::Light: Light(canvas, style); break;
 	case Scene::Winter: Winter(canvas); break;
 	case Scene::Sunset: Sunset(canvas); break;
 	case Scene::Vice: Vice(canvas); break;

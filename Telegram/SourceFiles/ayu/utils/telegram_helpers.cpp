@@ -10,6 +10,7 @@
 #include "ayu/data/entities.h"
 #include "ayu/data/messages_storage.h"
 #include "ayu/features/filters/filters_controller.h"
+#include "ayu/features/lux/lux_chats.h"
 #include "ayu/ui/toasts.h"
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
@@ -299,7 +300,7 @@ void readHistory(not_null<HistoryItem*> message) {
 
 void markReadAfterAction(not_null<History*> history) {
 	const auto &ghost = AyuSettings::ghost(&history->session());
-	if (ghost.sendReadMessages() || !ghost.markReadAfterAction()) {
+	if (!ghost.markReadAfterAction() || Lux::SendsRead(history->peer)) {
 		return;
 	}
 	if (const auto last = history->lastServerMessage()) {

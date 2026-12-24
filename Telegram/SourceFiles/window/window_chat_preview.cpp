@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_chat_preview.h"
 
+#include "ayu/features/lux/lux_chats.h"
 #include "data/data_channel.h"
 #include "data/data_forum_topic.h"
 #include "data/data_histories.h"
@@ -60,6 +61,10 @@ bool ChatPreviewManager::show(
 		return false;
 	}
 	if (SkipChatPreviewFor(row.key)) {
+		return false;
+	}
+	const auto owning = row.key.owningHistory();
+	if (owning && Lux::ChatLocked(owning->peer)) {
 		return false;
 	}
 

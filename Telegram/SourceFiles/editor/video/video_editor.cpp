@@ -360,17 +360,29 @@ void VideoEditor::refreshSizeEstimate() {
 		return;
 	}
 	const auto modifications = collect();
-	const auto transcoded = _data.transcodeAlways
-		|| VideoEdited(
-			modifications,
-			_dimensions,
-			_duration,
-			_source.hasAudio);
-	const auto bytes = transcoded
-		? Media::Encode::EstimateTranscodedSize(
-			ComposeVideoSource(_path, modifications, _data, false),
-			_source)
-		: _source.fileSize;
+	const auto estimate = [&](const VideoModifications &modifications) {
+		const auto transcoded = _data.transcodeAlways
+			|| VideoEdited(
+				modifications,
+				_dimensions,
+				_duration,
+				_source.hasAudio);
+		return std::make_pair(transcoded, transcoded
+			? Media::Encode::EstimateTranscodedSize(
+				ComposeVideoSource(_path, modifications, _data, false),
+				_source)
+			: _source.fileSize);
+	};
+	if (_quality && _quality->hasChoice()) { // LuxGram: for every stop
+		auto weights = std::vector<int64>();
+		auto other = modifications;
+		for (const auto &level : _quality->levels()) {
+			other.quality = level.shorterSide;
+			weights.push_back(estimate(other).second);
+		}
+		_quality->setWeights(std::move(weights));
+	}
+	const auto [transcoded, bytes] = estimate(modifications);
 	_timeline->setSizeLabel((bytes > 0)
 		? ((transcoded ? QString::fromUtf8("~") : QString())
 			+ Ui::FormatSizeText(bytes))

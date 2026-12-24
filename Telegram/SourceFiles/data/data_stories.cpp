@@ -31,7 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/show.h"
 
 // AyuGram includes
-#include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 
 
 namespace Data {
@@ -1271,12 +1271,11 @@ void Stories::markAsRead(FullStoryId id, bool viewed) {
 		return;
 	}
 
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadStories()) {
+	const auto story = *maybeStory;
+	if (!Lux::SendsStoryViews(story->peer())) {
 		return;
 	}
 
-	const auto story = *maybeStory;
 	if (story->expired() && story->inProfile()) {
 		_incrementViewsPending[id.peer].emplace(id.story);
 		if (!_incrementViewsTimer.isActive()) {
@@ -1449,8 +1448,7 @@ void Stories::toggleHidden(
 void Stories::sendMarkAsReadRequest(
 		not_null<PeerData*> peer,
 		StoryId tillId) {
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadStories()) {
+	if (!Lux::SendsStoryViews(peer)) {
 		return;
 	}
 
@@ -1484,11 +1482,6 @@ void Stories::checkQuitPreventFinished() {
 void Stories::sendMarkAsReadRequests() {
 	_markReadTimer.cancel();
 
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadStories()) {
-		return;
-	}
-
 	for (auto i = begin(_markReadPending); i != end(_markReadPending);) {
 		const auto peerId = *i;
 		if (_markReadRequests.contains(peerId)) {
@@ -1508,11 +1501,6 @@ void Stories::sendIncrementViewsRequests() {
 		return;
 	}
 
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadStories()) {
-		return;
-	}
-
 	struct Prepared {
 		PeerId peer = 0;
 		QVector<MTPint> ids;
@@ -1520,6 +1508,9 @@ void Stories::sendIncrementViewsRequests() {
 	auto prepared = std::vector<Prepared>();
 	for (const auto &[peer, ids] : _incrementViewsPending) {
 		if (_incrementViewsRequests.contains(peer)) {
+			continue;
+		}
+		if (!Lux::SendsStoryViews(_owner->peer(peer))) {
 			continue;
 		}
 		prepared.push_back({ .peer = peer });
@@ -2353,9 +2344,7 @@ bool Stories::isQuitPrevent() {
 		sendIncrementViewsRequests();
 	}
 
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadStories()
-		|| (_markReadRequests.empty() && _incrementViewsRequests.empty())) {
+	if (_markReadRequests.empty() && _incrementViewsRequests.empty()) {
 		return false;
 	}
 	LOG(("Stories prevents quit, marking as read..."));

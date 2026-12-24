@@ -10,6 +10,7 @@
 #include "api/api_news_feed.h"
 #include "ayu/features/lux/lux_channel.h"
 #include "ayu/features/lux/lux_drawer.h"
+#include "ayu/features/lux/lux_motion.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_tiles.h"
 #include "ayu/ui/boxes/font_selector.h"
@@ -72,12 +73,38 @@ void BuildStyles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		};
 	});
 	ayu.addSettingToggle({
+		.id = u"ayu/luxGlass"_q,
+		.title = Lux::TextValue(
+			"Liquid glass in any style",
+			"Жидкое стекло в любом стиле"),
+		.getter = &AyuSettings::luxGlass,
+		.setter = &AyuSettings::setLuxGlass,
+	});
+	ayu.addSettingToggle({
+		.id = u"ayu/luxSleigh"_q,
+		.title = Lux::TextValue(
+			"Santa's sleigh between accounts",
+			"Сани Деда Мороза при смене аккаунта"),
+		.getter = &AyuSettings::luxSleigh,
+		.setter = &AyuSettings::setLuxSleigh,
+	});
+	ayu.addSettingToggle({
 		.id = u"ayu/luxSnow"_q,
 		.title = Lux::TextValue(
 			"Snow in the “Snowball” style",
 			"Снег в стиле «Снежок»"),
 		.getter = &AyuSettings::luxSnow,
 		.setter = &AyuSettings::setLuxSnow,
+	});
+	ayu.addChooseButton({
+		.id = u"ayu/luxMotion"_q,
+		.title = Lux::TextValue("Moving background", "Анимированный фон"),
+		.boxTitle = Lux::TextValue("Moving background", "Анимированный фон"),
+		.initialSelection = AyuSettings::getInstance().luxMotion(),
+		.options = Lux::MotionNames(),
+		.setter = [](int index) {
+			AyuSettings::getInstance().setLuxMotion(index);
+		},
 	});
 	ayu.addSectionDivider();
 }

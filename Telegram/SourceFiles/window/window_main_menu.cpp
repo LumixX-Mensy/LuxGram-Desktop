@@ -592,6 +592,24 @@ void MainMenu::setupArchive() {
 
 void MainMenu::setupUserpicButton() {
 	_userpicButton->setClickedCallback([=] { toggleAccounts(); });
+	// LuxGram: a double click goes to the next account.
+	base::install_event_filter(_userpicButton.data(), [=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::MouseButtonDblClick) {
+			crl::on_main(this, [=] {
+				const auto current = not_null(&_controller->session().account());
+				auto list = Core::App().domain().orderedAccounts();
+				list.erase(ranges::remove_if(list, [](const auto &account) {
+					return !account->sessionExists();
+				}), end(list));
+				const auto i = ranges::find(list, current);
+				if (list.size() > 1 && i != end(list)) {
+					const auto next = (i + 1 == end(list)) ? begin(list) : (i + 1);
+					Core::App().domain().maybeActivate(*next);
+				}
+			});
+		}
+		return base::EventFilterResult::Continue;
+	});
 	_userpicButton->show();
 }
 

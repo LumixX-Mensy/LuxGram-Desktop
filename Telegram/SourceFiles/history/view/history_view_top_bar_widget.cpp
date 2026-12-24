@@ -76,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_clear.h"
 #include "boxes/peers/edit_participants_box.h"
 #include "data/data_chat_filters.h"
 #include "history/admin_log/history_admin_log_section.h"
@@ -612,7 +613,9 @@ void TopBarWidget::paintTopBar(QPainter &p) {
 			nameleft,
 			statustop,
 			width(),
-			tr::lng_report_select_messages(tr::now));
+			(_chooseForReportReason->exceptions
+				? Lux::ExceptionsHint()
+				: tr::lng_report_select_messages(tr::now)));
 		return;
 	}
 

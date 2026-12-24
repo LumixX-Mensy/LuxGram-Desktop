@@ -118,6 +118,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat_helpers.h"
 #include "styles/style_chat_style.h"
 #include "styles/style_dialogs.h"
+#include "styles/style_media_player.h" // mediaPlayerMenuCheck
 #include "styles/style_media_view.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_ttl_media.h"
@@ -137,6 +138,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/features/lux/lux_seek_preview.h"
+#include "ayu/features/lux/lux_text.h"
 #include "ayu/features/streamer_mode/streamer_mode.h"
 
 
@@ -476,6 +479,19 @@ struct OverlayWidget::Collage {
 	}
 
 	CollageKey key;
+};
+
+struct OverlayWidget::ChosenPhoto {
+	ChosenPhoto(not_null<PhotoData*> photo, int side)
+	: photo(photo)
+	, side(side) {
+	}
+
+	not_null<PhotoData*> photo;
+	int side = 0;
+	Data::CloudImage image;
+	std::shared_ptr<QImage> view;
+	bool shown = false;
 };
 
 struct OverlayWidget::Streamed {
@@ -2418,6 +2434,7 @@ void OverlayWidget::fillContextMenuActions(
 				&st::mediaMenuIconTranslate);
 		}
 	}
+	luxFillPhotoQuality(addAction);
 	const auto hasRecognitionSelection = activeRecognition().hasSelection();
 	if (hasRecognitionSelection) {
 		addAction(
@@ -5593,6 +5610,15 @@ bool OverlayWidget::createStreamingObjects() {
 			_body,
 			static_cast<PlaybackControls::Delegate*>(this));
 		_streamed->controls->show();
+		if (video && _document->isVideoFile()) {
+			_streamed->controls->setSeekPreview(
+				std::make_unique<Lux::SeekPreview>(
+					_body,
+					_document,
+					video,
+					_message,
+					origin));
+		}
 		_streamed->sponsored = PlaybackSponsored::Has(_message)
 			? std::make_unique<PlaybackSponsored>(
 				_streamed->controls.get(),
@@ -5832,6 +5858,13 @@ void OverlayWidget::refreshClipControllerGeometry() {
 			- _streamed->controls->height()
 			- st::mediaviewCaptionPadding.bottom()));
 	Ui::SendPendingMoveResizeEvents(_streamed->controls.get());
+}
+
+void OverlayWidget::playbackControlsSkip(int seconds) {
+	if (_streamed) {
+		activateControls();
+		seekRelativeTime(seconds * crl::time(1000));
+	}
 }
 
 void OverlayWidget::playbackControlsPlay() {
@@ -6708,7 +6741,9 @@ void OverlayWidget::validatePhotoCurrentImage() {
 			});
 		}
 	}
-	validatePhotoImage(_photoMedia->image(Data::PhotoSize::Large), false);
+	if (!luxValidatePhoto()) {
+		validatePhotoImage(_photoMedia->image(Data::PhotoSize::Large), false);
+	}
 	validatePhotoImage(_photoMedia->image(Data::PhotoSize::Thumbnail), true);
 	validatePhotoImage(_photoMedia->image(Data::PhotoSize::Small), true);
 	validatePhotoImage(_photoMedia->thumbnailInline(), true);
@@ -6732,6 +6767,111 @@ void OverlayWidget::validatePhotoCurrentImage() {
 			tryStartTextRecognition();
 		}
 	}
+}
+
+int OverlayWidget::LuxPhotoSide(const ImageWithLocation &size) {
+	return std::max(size.location.width(), size.location.height());
+}
+
+// Null while the photo is shown the way Telegram does it.
+const ImageWithLocation *OverlayWidget::luxPhotoSize() const {
+	const auto side = AyuSettings::getInstance().luxPhotoSide();
+	if (side <= 0 || !_photo || _stories || _photo->hasVideo()) {
+		return nullptr;
+	}
+	const auto &all = _photo->allSizes();
+	const ImageWithLocation *result = nullptr;
+	for (const auto &size : all) {
+		if (!result || LuxPhotoSide(size) <= side) {
+			result = &size;
+		}
+	}
+	const auto usual = std::max(_photo->width(), _photo->height());
+	return (result && LuxPhotoSide(*result) != usual) ? result : nullptr;
+}
+
+// Whether another size takes the place of the usual large one.
+bool OverlayWidget::luxValidatePhoto() {
+	const auto size = luxPhotoSize();
+	if (!size) {
+		_luxPhoto = nullptr;
+		return false;
+	}
+	const auto side = LuxPhotoSide(*size);
+	if (!_luxPhoto || _luxPhoto->photo != _photo || _luxPhoto->side != side) {
+		_luxPhoto = std::make_unique<ChosenPhoto>(_photo, side);
+		_luxPhoto->image.set(_session, *size);
+		_luxPhoto->view = _luxPhoto->image.createView();
+		_luxPhoto->image.load(_session, fileOrigin());
+	}
+	if (_luxPhoto->view->isNull()) {
+		// Until it comes the usual one is better than nothing.
+		return !_luxPhoto->image.failed()
+			&& !_photoMedia->image(Data::PhotoSize::Large);
+	} else if (!_luxPhoto->shown || _staticContent.isNull()) {
+		_luxPhoto->shown = true;
+		setStaticContent(base::duplicate(*_luxPhoto->view));
+		_blurred = false;
+	}
+	return true;
+}
+
+void OverlayWidget::luxFillPhotoQuality(
+		const Ui::Menu::MenuCallback &addAction) {
+	if (!_photo
+		|| _stories
+		|| _photo->hasVideo()
+		|| _photo->allSizes().size() < 2) {
+		return;
+	}
+	const auto size = luxPhotoSize();
+	const auto side = size
+		? LuxPhotoSide(*size)
+		: std::max(_photo->width(), _photo->height());
+	addAction(
+		Lux::Text("Photo quality: ", "Качество фото: ") + QString::number(side),
+		[=] { InvokeQueued(_widget, [=] { luxShowPhotoQualities(); }); },
+		&st::mediaMenuIconShowAll);
+}
+
+void OverlayWidget::luxShowPhotoQualities() {
+	if (!_photo || isHidden()) {
+		return;
+	}
+	_menu = base::make_unique_q<Ui::PopupMenu>(
+		_window,
+		st::mediaviewPopupMenu);
+	const auto chosen = AyuSettings::getInstance().luxPhotoSide();
+	const auto current = luxPhotoSize();
+	const auto add = [&](const QString &text, int side, bool active) {
+		_menu->addAction(text, [=] {
+			AyuSettings::getInstance().setLuxPhotoSide(side);
+			_luxPhoto = nullptr;
+			redisplayContent();
+		}, active ? &st::mediaPlayerMenuCheck : nullptr);
+	};
+	add(Lux::Text("As usual", "Как обычно"), 0, chosen <= 0);
+	const auto usual = std::max(_photo->width(), _photo->height());
+	for (const auto &size : _photo->allSizes() | ranges::views::reverse) {
+		const auto side = LuxPhotoSide(size);
+		const auto active = (chosen > 0)
+			&& (side == (current ? LuxPhotoSide(*current) : usual));
+		const auto bytes = size.bytesCount;
+		add(
+			(u"%1 × %2"_q.arg(size.location.width()).arg(size.location.height())
+				+ ((bytes > 0)
+					? (u", "_q + Ui::FormatSizeText(bytes))
+					: QString())),
+			side,
+			active);
+	}
+	_menu->setDestroyedCallback(crl::guard(_widget, [=] {
+		activateControls();
+		_receiveMouse = false;
+		InvokeQueued(_widget, [=] { receiveMouse(); });
+	}));
+	_menu->popup(QCursor::pos());
+	activateControls();
 }
 
 void OverlayWidget::tryStartTextRecognition() {

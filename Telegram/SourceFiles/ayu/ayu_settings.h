@@ -376,6 +376,11 @@ public:
 	[[nodiscard]] bool luxRoundZoom() const { return _luxRoundZoom.current(); }
 	[[nodiscard]] const QString &luxTagColors() const { return _luxTagColors.current(); }
 	[[nodiscard]] bool luxSnow() const { return _luxSnow.current(); }
+	[[nodiscard]] bool luxGlass() const { return _luxGlass.current(); }
+	[[nodiscard]] bool luxSleigh() const { return _luxSleigh.current(); }
+	// The longer side of a photo in the viewer, zero is as Telegram does.
+	[[nodiscard]] int luxPhotoSide() const { return _luxPhotoSide.current(); }
+	[[nodiscard]] int luxMotion() const { return _luxMotion.current(); }
 	[[nodiscard]] bool luxHidePhone() const { return _luxHidePhone.current(); }
 	[[nodiscard]] bool luxExactNumbers() const { return _luxExactNumbers.current(); }
 	[[nodiscard]] bool luxAskBeforeCall() const { return _luxAskBeforeCall.current(); }
@@ -491,6 +496,10 @@ public:
 	void setLuxRoundZoom(bool val);
 	void setLuxTagColors(const QString &val);
 	void setLuxSnow(bool val);
+	void setLuxGlass(bool val);
+	void setLuxSleigh(bool val);
+	void setLuxPhotoSide(int val);
+	void setLuxMotion(int val);
 	void setLuxHidePhone(bool val);
 	void setLuxExactNumbers(bool val);
 	void setLuxAskBeforeCall(bool val);
@@ -702,6 +711,10 @@ public:
 	[[nodiscard]] rpl::producer<QString> luxTagColorsChanges() const { return _luxTagColors.changes(); }
 	[[nodiscard]] rpl::producer<bool> luxSnowValue() const { return _luxSnow.value(); }
 	[[nodiscard]] rpl::producer<bool> luxSnowChanges() const { return _luxSnow.changes(); }
+	[[nodiscard]] rpl::producer<bool> luxGlassValue() const { return _luxGlass.value(); }
+	[[nodiscard]] rpl::producer<bool> luxGlassChanges() const { return _luxGlass.changes(); }
+	[[nodiscard]] rpl::producer<bool> luxSleighValue() const { return _luxSleigh.value(); }
+	[[nodiscard]] rpl::producer<bool> luxSleighChanges() const { return _luxSleigh.changes(); }
 	[[nodiscard]] rpl::producer<bool> luxHidePhoneValue() const { return _luxHidePhone.value(); }
 	[[nodiscard]] rpl::producer<bool> luxHidePhoneChanges() const { return _luxHidePhone.changes(); }
 	[[nodiscard]] rpl::producer<bool> luxExactNumbersValue() const { return _luxExactNumbers.value(); }
@@ -846,6 +859,10 @@ private:
 	rpl::variable<bool> _luxRoundZoom = true;
 	rpl::variable<QString> _luxTagColors;
 	rpl::variable<bool> _luxSnow = true;
+	rpl::variable<bool> _luxGlass = false;
+	rpl::variable<bool> _luxSleigh = true;
+	rpl::variable<int> _luxPhotoSide = 0;
+	rpl::variable<int> _luxMotion = 0;
 	rpl::variable<bool> _luxHidePhone = false;
 	rpl::variable<bool> _luxExactNumbers = false;
 	rpl::variable<bool> _luxAskBeforeCall = false;

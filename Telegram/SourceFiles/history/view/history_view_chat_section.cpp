@@ -3232,6 +3232,9 @@ void ChatWidget::activateChooseForReport() {
 	}
 	clearSelected();
 	_bottom->setInReportMode(true);
+	_bottom->updateReportMessagesText(
+		0,
+		!!_chooseForReport->reportInput.exceptions);
 	updateTopBarChooseForReport();
 }
 
@@ -3315,9 +3318,12 @@ void ChatWidget::reportSelectedMessages() {
 		return;
 	}
 	const auto done = _chooseForReport->callback;
+	const auto exceptions = _chooseForReport->reportInput.exceptions;
 	clearSelected();
 	controller()->clearChooseReportMessages();
-	if (done) {
+	if (exceptions) {
+		exceptions({ ids.begin(), ids.end() });
+	} else if (done) {
 		done(ranges::views::all(
 			ids
 		) | ranges::views::transform(&FullMsgId::msg) | ranges::to_vector);
@@ -5555,7 +5561,9 @@ void ChatWidget::listSelectionChanged(SelectedItems &&items) {
 	}
 	_topBar->showSelected(state);
 	if (_chooseForReport && _chooseForReport->active) {
-		_bottom->updateReportMessagesText(state.count);
+		_bottom->updateReportMessagesText(
+			state.count,
+			!!_chooseForReport->reportInput.exceptions);
 	}
 	if ((state.count > 0) && _composeSearch) {
 		_composeSearch->hideAnimated();

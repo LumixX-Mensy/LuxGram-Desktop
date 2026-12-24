@@ -35,6 +35,9 @@ public:
 	}
 
 	float64 value() const;
+	[[nodiscard]] float64 valueAt(QPoint position) const {
+		return computeValue(position);
+	}
 	void setValue(float64 value);
 	void setValue(float64 value, float64 receivedTill);
 	void setFadeOpacity(float64 opacity);

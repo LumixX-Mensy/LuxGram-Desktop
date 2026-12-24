@@ -11,6 +11,8 @@
 #include "ayu/data/messages_storage.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/lux/lux_chats.h"
+#include "ayu/features/lux/lux_text.h"
 #include "ayu/features/forward/ayu_forward_rich.h"
 #include "ayu/ui/context_menu/menu_item_subtext.h"
 #include "ayu/ui/message_history/history_section.h"
@@ -278,6 +280,11 @@ void AddAyuGramActions(
 	if (!peerData) {
 		return;
 	}
+
+	addCallback(
+		Lux::Text("Ghost and password", "Призрак и пароль"),
+		[=] { Lux::ShowChatRules(sessionController, peerData); },
+		&st::menuIconLock);
 
 	const auto &settings = AyuSettings::getInstance();
 	const auto user = peerData->asUser();
@@ -1054,8 +1061,7 @@ void AddReadUntilAction(not_null<Ui::PopupMenu*> menu, HistoryItem *item) {
 		return;
 	}
 
-	const auto &ghost = AyuSettings::ghost(&readItem->history()->session());
-	if (ghost.sendReadMessages()) {
+	if (Lux::SendsRead(readItem->history()->peer)) {
 		return;
 	}
 

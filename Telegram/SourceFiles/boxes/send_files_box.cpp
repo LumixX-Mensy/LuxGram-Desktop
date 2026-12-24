@@ -82,6 +82,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_circle.h"
+#include "ayu/features/lux/lux_text.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "base/unixtime.h"
 #include <QApplication>
@@ -1488,9 +1490,36 @@ QImage SendFilesBox::preparePriceTagBg(QSize size) const {
 	return Images::Round(std::move(result), Images::CornersMask(radius));
 }
 
+bool SendFilesBox::canSendAsCircle() const {
+	return (_limits & SendFilesAllow::Voice)
+		&& (_list.files.size() == 1)
+		&& !_preparing
+		&& !hasPrice()
+		&& Lux::CanBeCircle(_list.files.front())
+		&& !Data::RestrictionError(
+			_toPeer,
+			ChatRestriction::SendVideoMessages);
+}
+
+void SendFilesBox::sendAsCircle() {
+	if (!canSendAsCircle()) {
+		return;
+	} else if (!fieldText().text.trimmed().isEmpty()) {
+		showToast(Lux::Text(
+			"A round video has no caption. Remove the text first.",
+			"У кружочка не бывает подписи. Сначала убери текст."));
+		return;
+	}
+	_list.files.front().sendAsCircle = true;
+	send({}, false);
+}
+
 void SendFilesBox::addMenuButton() {
 	const auto details = _sendMenuDetails();
-	if (!hasSendMenu(details) && !canArchiveAll() && !hasArchives()) {
+	if (!hasSendMenu(details)
+		&& !canArchiveAll()
+		&& !hasArchives()
+		&& !canSendAsCircle()) {
 		return;
 	}
 
@@ -1535,6 +1564,12 @@ void SendFilesBox::addMenuButton() {
 
 				send({}, false);
 			}, &st::menuIconStickers);
+		}
+		if (canSendAsCircle()) {
+			_menu->addAction(
+				Lux::Text("Send as a round video", "Отправить кружочком"),
+				[=] { sendAsCircle(); },
+				&st::menuIconVideoChat);
 		}
 		if (canArchiveAll()) {
 			_menu->addAction(
@@ -1964,6 +1999,12 @@ void SendFilesBox::pushBlock(int from, int till) {
 				toggle,
 				&st::menuIconSoundOn,
 				wasVoice);
+		}
+		if (canSendAsCircle()) {
+			state->menu->addAction(
+				Lux::Text("Send as a round video", "Отправить кружочком"),
+				crl::guard(this, [=] { sendAsCircle(); }),
+				&st::menuIconVideoChat);
 		}
 		const auto compressed = _sendWay.current().sendImagesAsPhotos();
 		const auto canOpenPhotoEditor = compressed

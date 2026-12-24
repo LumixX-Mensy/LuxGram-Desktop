@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 #include "ayu/ayu_worker.h"
 #include "ayu/data/messages_storage.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -739,24 +740,21 @@ void Histories::sendReadRequests() {
 	DEBUG_LOG(("Reading: send requests with count %1.").arg(_states.size()));
 
 	// AyuGram sendReadMessages
-	const auto &ghost = AyuSettings::ghost(&_owner->session());
-	if (!ghost.sendReadMessages()) {
-		DEBUG_LOG(("[LuxGram] Don't read messages"));
-		_readRequestsTimer.cancel();
-		auto histories = std::vector<not_null<History*>>();
-		histories.reserve(_states.size());
-		for (auto &[history, state] : _states) {
+	auto quiet = std::vector<not_null<History*>>();
+	for (auto &[history, state] : _states) {
+		if (state.willReadTill && !Lux::SendsRead(history->peer)) {
+			DEBUG_LOG(("[LuxGram] Don't read messages"));
 			state.willReadTill = 0;
 			state.willReadWhen = 0;
-			histories.push_back(history);
+			quiet.push_back(history);
 		}
-		for (const auto history : histories) {
-			checkEmptyState(history);
-		}
-		return;
+	}
+	for (const auto history : quiet) {
+		checkEmptyState(history);
 	}
 
 	if (_states.empty()) {
+		_readRequestsTimer.cancel();
 		return;
 	}
 	const auto now = crl::now();

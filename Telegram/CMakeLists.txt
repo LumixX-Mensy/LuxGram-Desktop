@@ -270,12 +270,22 @@ set(ayugram_files
         ayu/features/lux/lux_drawer.h
         ayu/features/lux/lux_ghost_icons.cpp
         ayu/features/lux/lux_ghost_icons.h
+        ayu/features/lux/lux_chats.cpp
+        ayu/features/lux/lux_chats.h
+        ayu/features/lux/lux_circle.cpp
+        ayu/features/lux/lux_clear.cpp
+        ayu/features/lux/lux_clear.h
+        ayu/features/lux/lux_circle.h
         ayu/features/lux/lux_mark.cpp
         ayu/features/lux/lux_mark.h
+        ayu/features/lux/lux_motion.cpp
+        ayu/features/lux/lux_motion.h
         ayu/features/lux/lux_media_cleaner.cpp
         ayu/features/lux/lux_media_cleaner.h
         ayu/features/lux/lux_menu.cpp
         ayu/features/lux/lux_menu.h
+        ayu/features/lux/lux_renew.cpp
+        ayu/features/lux/lux_renew.h
         ayu/features/lux/lux_round.cpp
         ayu/features/lux/lux_round.h
         ayu/features/lux/lux_voice_button.cpp
@@ -285,6 +295,17 @@ set(ayugram_files
         ayu/features/lux/lux_slider.cpp
         ayu/features/lux/lux_slider.h
         ayu/features/lux/lux_scenes.cpp
+        ayu/features/lux/lux_seek.cpp
+        ayu/features/lux/lux_seek.h
+        ayu/features/lux/lux_seek_preview.cpp
+        ayu/features/lux/lux_seek_preview.h
+        ayu/features/lux/lux_sleigh.cpp
+        ayu/features/lux/lux_sleigh.h
+        ayu/features/lux/sleigh/lux_glass_arc.cpp
+        ayu/features/lux/sleigh/lux_glass_arc.h
+        ayu/features/lux/sleigh/lux_santa.cpp
+        ayu/features/lux/sleigh/lux_santa.h
+        ayu/features/lux/sleigh/lux_santa_drawing.h
         ayu/features/lux/lux_snow.cpp
         ayu/features/lux/lux_snow.h
         ayu/features/lux/lux_styles.cpp

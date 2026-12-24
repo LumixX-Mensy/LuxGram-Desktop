@@ -19,7 +19,7 @@ using "chat_helpers/chat_helpers.style";
 mediaviewOverDuration: 150;
 
 mediaviewPlayback: MediaSlider {
-	width: 3px;
+	width: 5px;
 	activeFg: mediaviewPlaybackActive;
 	inactiveFg: mediaviewPlaybackInactive;
 	activeFgOver: mediaviewPlaybackActiveOver;
@@ -70,6 +70,9 @@ mediaviewPauseIconOver: icon {{ "player/player_pause_big", mediaviewPlaybackIcon
 
 mediaviewButtonsTop: 6px;
 mediaviewButtonsRight: 8px;
+
+mediaviewSkipButtonSkip: 8px;
+mediaviewPanelRadius: 22px;
 
 mediaviewPipButtonSkip: 4px;
 mediaviewPipButton: IconButton(mediaviewControlsButton) {

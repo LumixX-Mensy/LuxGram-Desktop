@@ -68,7 +68,7 @@ public:
 	void applyPeerUpdate(Data::PeerUpdate::Flags flags);
 	void updateControlsVisibility();
 	void setInReportMode(bool value);
-	void updateReportMessagesText(int selectedCount);
+	void updateReportMessagesText(int selectedCount, bool exceptions = false);
 	void setChannelBarVisit(not_null<QWidget*> list);
 
 	[[nodiscard]] bool isButtonActive() const;

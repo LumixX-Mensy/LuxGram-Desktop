@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_chats.h"
 #include "ayu/utils/telegram_helpers.h"
 
 
@@ -1508,10 +1509,11 @@ void Reactions::send(not_null<HistoryItem*> item, bool addToRecent) {
 		_sentRequests.remove(id);
 		_owner->session().api().applyUpdates(result);
 
-		const auto &ghost = AyuSettings::ghost(&_owner->session());
-		if (!ghost.sendReadMessages() && ghost.markReadAfterAction()) {
+		if (AyuSettings::ghost(&_owner->session()).markReadAfterAction()) {
 			if (const auto reacted = _owner->message(id)) {
-				readHistory(reacted);
+				if (!Lux::SendsRead(reacted->history()->peer)) {
+					readHistory(reacted);
+				}
 			}
 		}
 	}).fail([=](const MTP::Error &error) {

@@ -22,6 +22,7 @@ enum class Scene : uchar {
 	Sunset,
 	Vice,
 	Matrix,
+	Light, // Soft lights behind any other theme, see RefreshGlass.
 };
 
 struct Style {
@@ -77,6 +78,9 @@ void ApplyStyle(not_null<Window::Controller*> window, int index);
 
 // Has to be called each time when the palette was changed.
 void Dress();
+
+// Call when "Liquid glass in any style" was switched on or off.
+void RefreshGlass();
 
 // The windows tell their size and what is under a menu to be opened.
 void WatchWindow(not_null<QWidget*> window);

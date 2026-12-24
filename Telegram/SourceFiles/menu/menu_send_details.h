@@ -54,6 +54,14 @@ enum class AiComposeState : uchar {
 	AutoRewrite,
 };
 
+// LuxGram: what is hidden in the messages that wait to be forwarded.
+struct ForwardState {
+	int senders = 0; // Zero: their names can't be hidden.
+	int captions = 0;
+	bool namesHidden = false;
+	bool captionsHidden = false;
+};
+
 struct Details {
 	Type type = Type::Disabled;
 	uint64 barePeerId = 0;
@@ -71,6 +79,7 @@ struct Details {
 	bool effectAllowed = false;
 	bool replyToForward = false;
 	std::optional<bool> silentByDefault;
+	ForwardState forward;
 };
 
 } // namespace SendMenu
