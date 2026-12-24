@@ -719,11 +719,17 @@ void PreparePopup(not_null<QWidget*> window) {
 
 Watcher::Watcher() : _timer([=] { fit(); }) {
 	style::SetSceneCallbacks({
-		.grow = [=](QSize wanted) {
+		.grow = [=](QSize) {
 			// The window is being resized, some reserve for the next steps.
-			Refit(wanted.expandedTo(neededSize())
-				+ QSize(kSizeReserve, kSizeReserve));
-			_timer.callOnce(kResizeDelay);
+			// Only our own windows count: an open photo fills the screen, and
+			// if the picture grew for it, fit() would make it small again and
+			// everything behind the photo would jump there and back.
+			const auto needed = neededSize();
+			if (needed.width() > Current.size.width()
+				|| needed.height() > Current.size.height()) {
+				Refit(needed + QSize(kSizeReserve, kSizeReserve));
+				_timer.callOnce(kResizeDelay);
+			}
 		},
 		.menu = PreparePopup,
 	});
