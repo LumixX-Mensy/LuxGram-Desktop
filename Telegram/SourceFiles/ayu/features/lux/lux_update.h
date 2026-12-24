@@ -25,13 +25,19 @@ void Start();
 [[nodiscard]] State Now();
 [[nodiscard]] rpl::producer<> Changes();
 
-// "7.5.3 (1)"
+// "Windows 12"
+[[nodiscard]] QString Name();
+// "Windows 12 (7.5.3)"
 [[nodiscard]] QString Installed();
 [[nodiscard]] QString ButtonText();
+[[nodiscard]] QString MenuText();
 [[nodiscard]] int Percent();
 void Press(not_null<Window::SessionController*> controller);
 
 void Check(Fn<void(bool known)> done);
+
+// Goes on with the update that was found or looks for one and says the result.
+void PressOrCheck(not_null<Window::SessionController*> controller);
 
 // The link to the channel of LuxGram, empty if the program has none.
 [[nodiscard]] QString ChannelLink();

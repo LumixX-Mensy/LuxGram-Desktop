@@ -168,6 +168,7 @@ void Transcribes::toggle(not_null<HistoryItem*> item) {
 	} else if (i->second.local
 		&& (i->second.pending || i->second.result.isEmpty())) {
 		forget(id);
+		refreshRound(id);
 		_session->data().requestItemResize(item);
 	} else if (!i->second.requestId) {
 		i->second.shown = !i->second.shown;
@@ -209,7 +210,9 @@ bool Transcribes::onDevice(not_null<HistoryItem*> item) const {
 		return false;
 	}
 	const auto document = ItemDocument(item);
-	return document && document->isVoiceMessage();
+	// LuxGram: round video messages too, the server has a weekly limit.
+	return document
+		&& (document->isVoiceMessage() || document->isVideoMessage());
 }
 
 const SummaryEntry &Transcribes::summary(
@@ -314,6 +317,7 @@ void Transcribes::transcribeLocally(not_null<HistoryItem*> item) {
 		return;
 	} else if (const auto previous = _localId) {
 		forget(previous);
+		refreshRound(previous);
 		requestResize(previous);
 	}
 	const auto id = item->fullId();
@@ -321,6 +325,7 @@ void Transcribes::transcribeLocally(not_null<HistoryItem*> item) {
 	entry.shown = true;
 	entry.pending = true;
 	entry.local = true;
+	entry.round = ItemDocument(item)->isVideoMessage();
 	_localId = id;
 	_local = std::make_unique<Speech::Transcriber>(
 		ItemDocument(item),
@@ -329,6 +334,10 @@ void Transcribes::transcribeLocally(not_null<HistoryItem*> item) {
 			auto &entry = _map[id];
 			const auto shown = (entry.result.size() < kShownTextLimit);
 			AppendUnits(entry, units);
+			if (entry.round && !entry.roundview && !entry.result.isEmpty()) {
+				entry.roundview = true;
+				refreshRound(id);
+			}
 			if (shown) {
 				requestResize(id);
 			}
@@ -347,6 +356,7 @@ void Transcribes::localFinished(
 	_local = nullptr;
 	auto &entry = _map[id];
 	entry.pending = false;
+	entry.roundview = entry.round;
 	if (result == Result::Done) {
 		entry.unrecognized = entry.result.isEmpty();
 	} else if (result == Result::TooLong) {
@@ -355,6 +365,7 @@ void Transcribes::localFinished(
 	} else {
 		_map.remove(id);
 	}
+	refreshRound(id);
 	if (const auto item = _session->data().message(id)) {
 		_session->data().requestItemResize(item);
 		if (result == Result::Unavailable) {
@@ -370,12 +381,13 @@ void Transcribes::setOnDevice(bool onDevice) {
 	_onDevice = onDevice;
 	auto forgotten = std::vector<FullMsgId>();
 	for (const auto &[id, entry] : _map) {
-		if (!entry.round && entry.local != onDevice) {
+		if (entry.local != onDevice) {
 			forgotten.push_back(id);
 		}
 	}
 	for (const auto &id : forgotten) {
 		forget(id);
+		refreshRound(id);
 	}
 	if (_session->premium()) {
 		for (const auto &id : forgotten) {
@@ -399,6 +411,16 @@ void Transcribes::forget(FullMsgId id) {
 	if (_localId == id) {
 		_localId = FullMsgId();
 		_local = nullptr;
+	}
+}
+
+// The text of a round message stands in another kind of a bubble.
+void Transcribes::refreshRound(FullMsgId id) {
+	if (const auto item = _session->data().message(id)) {
+		const auto document = ItemDocument(item);
+		if (document && document->isVideoMessage()) {
+			_session->data().requestItemViewRefresh(item);
+		}
 	}
 }
 

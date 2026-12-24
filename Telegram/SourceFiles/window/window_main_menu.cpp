@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ayu/features/lux/lux_corner.h"
 #include "ayu/features/lux/lux_drawer.h"
+#include "ayu/features/lux/lux_update.h"
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -373,7 +374,9 @@ MainMenu::MainMenu(
 	) | rpl::on_next([=] {
 		_telegram->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuTelegramBottom - _telegram->height());
 		_version->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuVersionBottom - _version->height());
+		placeLuxUpdate();
 	}, _footer->lifetime());
+	setupLuxUpdate();
 
 	rpl::combine(
 		heightValue(),
@@ -388,16 +391,9 @@ MainMenu::MainMenu(
 		u"LuxGram Desktop"_q,
 		u"https://github.com/LumixX-Mensy"_q));
 	_telegram->setLinksTrusted();
-	// The canary version is too long for the "Version {version}" form.
+	// LuxGram: the number that its updates have, "Windows 12".
 	_version->setMarkedText(
-		tr::link(
-			Core::BuildIsCanary
-				? currentVersionShortText()
-				: tr::lng_settings_current_version(
-					tr::now,
-					lt_version,
-					currentVersionShortText()),
-			1) // Link 1.
+		tr::link(Lux::Update::Name(), 1) // Link 1.
 		.append(QChar(' '))
 		.append(QChar(8211))
 		.append(QChar(' '))
@@ -1030,10 +1026,47 @@ void MainMenu::updateInnerControlsGeometry() {
 	const auto available = height() - st::mainMenuCoverHeight - contentHeight;
 	const auto footerHeight = std::max(
 		available,
-		st::mainMenuFooterHeightMin);
+		(st::mainMenuFooterHeightMin
+			+ (_luxUpdate ? (_luxUpdate->height() + st::mainMenuSkip) : 0)));
 	if (_footer->height() != footerHeight) {
 		_footer->resize(_footer->width(), footerHeight);
 	}
+}
+
+// "Update" stands over the name of the program.
+void MainMenu::setupLuxUpdate() {
+	if (!Lux::Update::Available()) {
+		return;
+	}
+	_luxUpdate = base::make_unique_q<Ui::RoundButton>(
+		_footer.get(),
+		rpl::single(rpl::empty) | rpl::then(
+			Lux::Update::Changes()
+		) | rpl::map([] {
+			return Lux::Update::MenuText();
+		}),
+		st::defaultActiveButton);
+	_luxUpdate->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
+	_luxUpdate->setFullRadius(true);
+	_luxUpdate->setClickedCallback([=] {
+		Lux::Update::PressOrCheck(_controller);
+	});
+	_luxUpdate->show();
+
+	_footer->widthValue() | rpl::on_next([=] {
+		placeLuxUpdate();
+	}, _footer->lifetime());
+}
+
+void MainMenu::placeLuxUpdate() {
+	if (!_luxUpdate) {
+		return;
+	}
+	const auto left = st::mainMenuFooterLeft;
+	_luxUpdate->setFullWidth(std::max(_footer->width() - 2 * left, left));
+	_luxUpdate->moveToLeft(
+		left,
+		_telegram->y() - st::mainMenuSkip - _luxUpdate->height());
 }
 
 void MainMenu::chooseEmojiStatus() {

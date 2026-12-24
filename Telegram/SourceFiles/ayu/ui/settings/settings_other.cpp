@@ -156,30 +156,7 @@ void BuildUpdates(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.title = Lux::TextValue("Check now", "Проверить сейчас"),
 		.icon = { &st::menuIconRestore },
 		.label = rpl::single(Lux::Update::Installed()),
-		.onClick = [=] {
-			if (Lux::Update::Now() != Lux::Update::State::Latest) {
-				Lux::Update::Press(controller);
-				return;
-			}
-			const auto weak = base::make_weak(controller);
-			Lux::Update::Check([=](bool known) {
-				const auto strong = weak.get();
-				if (!strong) {
-					return;
-				} else if (!known) {
-					strong->showToast(Lux::Text(
-						"Could not check. Try again later.",
-						"Не получилось проверить. Попробуй позже."));
-				} else if (Lux::Update::Now()
-					== Lux::Update::State::Latest) {
-					strong->showToast(Lux::Text(
-						"You have the newest LuxGram",
-						"У тебя самый новый LuxGram"));
-				} else {
-					Lux::Update::Press(strong);
-				}
-			});
-		},
+		.onClick = [=] { Lux::Update::PressOrCheck(controller); },
 	});
 	ayu.addToggle({
 		.id = u"ayu/automaticUpdates"_q,

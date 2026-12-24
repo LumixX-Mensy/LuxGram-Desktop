@@ -1500,7 +1500,7 @@ std::unique_ptr<HistoryView::Media> MediaFile::createView(
 		if (!entry.requestId
 			&& entry.shown
 			&& entry.roundview
-			&& !entry.pending) {
+			&& (!entry.pending || entry.local)) {
 			return std::make_unique<HistoryView::Document>(
 				message,
 				realParent,

@@ -39,7 +39,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 12;
+constexpr auto kBuild = 13;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -656,8 +656,16 @@ rpl::producer<> Changes() {
 	return ChangesStream().events();
 }
 
+[[nodiscard]] QString NameOf(int build) {
+	return u"Windows %1"_q.arg(build);
+}
+
+QString Name() {
+	return NameOf(kBuild);
+}
+
 QString Installed() {
-	return u"%1 (%2)"_q.arg(QString::fromLatin1(AppVersionStr)).arg(kBuild);
+	return u"%1 (%2)"_q.arg(Name(), QString::fromLatin1(AppVersionStr));
 }
 
 QString ButtonText() {
@@ -671,8 +679,15 @@ QString ButtonText() {
 	case State::Ready:
 		return Text("Restart and update", "Перезапустить и обновить");
 	default:
-		return Text("Update LuxGram", "Обновить LuxGram");
+		return Instance
+			? (Text("Update to ", "Обновить до ")
+				+ NameOf(Instance->version().build))
+			: Text("Update LuxGram", "Обновить LuxGram");
 	}
+}
+
+QString MenuText() {
+	return (Now() == State::Latest) ? Text("Update", "Обновить") : ButtonText();
 }
 
 int Percent() {
@@ -683,8 +698,7 @@ void Act(not_null<Window::SessionController*> controller) {
 	const auto state = Now();
 	if (state == State::Found) {
 		const auto &version = Instance->version();
-		auto text = Text("Version ", "Версия ")
-			+ u"%1 (%2), "_q.arg(version.name).arg(version.build)
+		auto text = u"%1 (%2), "_q.arg(NameOf(version.build), version.name)
 			+ Ui::FormatSizeText(version.size);
 		if (!version.news.isEmpty()) {
 			text += u"\n\n"_q + version.news;
@@ -749,6 +763,30 @@ void Check(Fn<void(bool known)> done) {
 	} else if (done) {
 		done(false);
 	}
+}
+
+void PressOrCheck(not_null<Window::SessionController*> controller) {
+	if (Now() != State::Latest) {
+		Press(controller);
+		return;
+	}
+	const auto weak = base::make_weak(controller);
+	Check([=](bool known) {
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		} else if (Now() != State::Latest) {
+			Press(strong);
+		} else {
+			strong->showToast(known
+				? Text(
+					"You have the newest version: ",
+					"Стоит самая новая версия: ") + Name()
+				: Text(
+					"Could not check. Is there internet?",
+					"Не получилось проверить. Есть ли интернет?"));
+		}
+	});
 }
 
 QString ChannelLink() {

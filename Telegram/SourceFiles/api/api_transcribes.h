@@ -85,6 +85,7 @@ private:
 	void setOnDevice(bool onDevice);
 	void forget(FullMsgId id);
 	void requestResize(FullMsgId id);
+	void refreshRound(FullMsgId id); // LuxGram
 	void summarize(not_null<HistoryItem*> item);
 
 	const not_null<Main::Session*> _session;

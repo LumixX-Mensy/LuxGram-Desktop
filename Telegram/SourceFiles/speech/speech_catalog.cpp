@@ -224,9 +224,8 @@ bool Catalog::supported(not_null<Main::Session*> session) const {
 	if (!_source || _empty) {
 		return false;
 	}
-	const auto gate = session->appConfig().speechToText();
-	return (gate == u"enabled"_q)
-		|| (gate == u"premium"_q && session->premium());
+	// LuxGram: the models work on this computer, so for every account.
+	return true;
 }
 
 rpl::producer<bool> Catalog::supportedValue(
@@ -523,7 +522,10 @@ void Catalog::failed(const MTP::Error &error) {
 		).arg(error.type()));
 	_explicit = false;
 	if (!MTP::IsTemporaryError(error) && error.code() != 401) {
-		received(MTP_vector<MTPTranscriptionModel>());
+		// LuxGram: the models that are already here go on working.
+		received(_empty
+			? MTP_vector<MTPTranscriptionModel>()
+			: MTPVector<MTPTranscriptionModel>(_record.list));
 		return;
 	} else if (MTP::IsFloodError(error)) {
 		_guardUntil = std::max(_guardUntil, crl::now() + FloodWait(error));

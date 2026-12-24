@@ -31,6 +31,7 @@ class VerticalLayout;
 class RippleButton;
 class PlainShadow;
 class SettingsButton;
+class RoundButton;
 template <typename Widget>
 class SlideWrap;
 } // namespace Ui
@@ -79,6 +80,8 @@ private:
 	void setupMenu();
 	void updateControlsGeometry();
 	void updateInnerControlsGeometry();
+	void setupLuxUpdate();
+	void placeLuxUpdate();
 	void initResetScaleButton();
 	void toggleAccounts();
 	void chooseEmojiStatus();
@@ -107,6 +110,7 @@ private:
 	not_null<Ui::RpWidget*> _footer;
 	not_null<Ui::FlatLabel*> _telegram;
 	not_null<Ui::FlatLabel*> _version;
+	base::unique_qptr<Ui::RoundButton> _luxUpdate;
 	QPointer<Ui::SettingsButton> _nightThemeToggle;
 	rpl::event_stream<bool> _nightThemeSwitches;
 	base::Timer _nightThemeSwitch;
