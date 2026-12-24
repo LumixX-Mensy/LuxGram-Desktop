@@ -9,6 +9,7 @@
 #include "ui/rp_widget.h"
 #include "ui/style/style_core.h"
 #include "ui/ui_utility.h"
+#include "styles/palette.h"
 
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
@@ -246,11 +247,15 @@ private:
 	[[nodiscard]] ArcPicture picture(const QImage &image) const;
 	void prepareGlass(const ArcMoment &moment);
 	void finish();
+	void fit();
 
 	const not_null<QWidget*> _body;
-	const QPixmap _old;
+	const QPixmap _taken; // the old account as it was
+	const QPoint _takenAt; // and its place in the window
 	const float64 _unit = 1.; // how large a unit is in the window
-	const Santa _santa;
+	QPixmap _old;
+	std::optional<Santa> _santa;
+	bool _started = false;
 	const QPixmap _snow;
 	const QPixmap _cloud;
 	QImage _before;
@@ -266,9 +271,10 @@ private:
 Sleigh::Sleigh(not_null<QWidget*> parent, QPixmap old)
 : RpWidget(parent)
 , _body(parent)
-, _old(std::move(old))
+, _taken(std::move(old))
+, _takenAt(parent->mapTo(parent->window(), QPoint()))
 , _unit(style::Scale() / 100.)
-, _santa(parent->width() / _unit, parent->height() / _unit)
+, _old(_taken)
 , _snow(Ball(false))
 , _cloud(Ball(true))
 , _animation([=](crl::time now) {
@@ -278,7 +284,7 @@ Sleigh::Sleigh(not_null<QWidget*> parent, QPixmap old)
 	_last = now;
 	_at += passed * kSpeed / 1000.;
 	update();
-	if (_at < _santa.all()) {
+	if (_at < _santa->all()) {
 		return true;
 	}
 	crl::on_main(this, [=] {
@@ -291,14 +297,37 @@ Sleigh::Sleigh(not_null<QWidget*> parent, QPixmap old)
 	show();
 	raise();
 
-	// What the window shows can't be stretched, a new size ends it all.
+	// The folders at the left come and go with the accounts, so until the
+	// flight begins the old account only has to stay where it was. Later what
+	// the window shows can't be stretched, a new size ends it all.
 	base::install_event_filter(this, parent, [=](not_null<QEvent*> e) {
-		if (e->type() == QEvent::Resize && _body->size() != size()) {
+		const auto type = e->type();
+		if (!_started) {
+			if (type == QEvent::Resize || type == QEvent::Move) {
+				fit();
+			}
+		} else if (type == QEvent::Resize && _body->size() != size()) {
 			hide();
 			deleteLater();
 		}
 		return base::EventFilterResult::Continue;
 	});
+}
+
+void Sleigh::fit() {
+	setGeometry(_body->rect());
+	const auto shift = _takenAt - _body->mapTo(_body->window(), QPoint());
+	const auto ratio = _taken.devicePixelRatio();
+	if (shift.isNull() && size() * ratio == _taken.size()) {
+		_old = _taken;
+	} else if (!size().isEmpty()) {
+		auto moved = QPixmap(size() * ratio);
+		moved.setDevicePixelRatio(ratio);
+		moved.fill(st::windowBg->c);
+		QPainter(&moved).drawPixmap(shift, _taken);
+		_old = std::move(moved);
+	}
+	update();
 }
 
 void Sleigh::finish() {
@@ -307,6 +336,10 @@ void Sleigh::finish() {
 }
 
 void Sleigh::start() {
+	fit();
+	raise();
+	_started = true;
+	_santa.emplace(width() / _unit, height() / _unit);
 	const auto prepare = [](QPixmap from) {
 		auto image = from.toImage().convertToFormat(QImage::Format_RGB32);
 		image.setDevicePixelRatio(1.);
@@ -360,8 +393,8 @@ void Sleigh::paintEvent(QPaintEvent *e) {
 		return;
 	}
 	const auto at = float(_at);
-	const auto moment = _santa.moment(at);
-	const auto pulls = (at < _santa.gone());
+	const auto moment = _santa->moment(at);
+	const auto pulls = (at < _santa->gone());
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	if (moment.handX <= 0.f) {
@@ -404,9 +437,9 @@ void Sleigh::paintEvent(QPaintEvent *e) {
 	}
 	p.scale(_unit, _unit);
 	auto painter = Painter(p, _snow, _cloud);
-	_santa.drawBehind(painter, at);
-	_santa.drawTeam(painter, at);
-	_santa.drawFront(painter, at);
+	_santa->drawBehind(painter, at);
+	_santa->drawTeam(painter, at);
+	_santa->drawFront(painter, at);
 }
 
 QPointer<Sleigh> Shown;
