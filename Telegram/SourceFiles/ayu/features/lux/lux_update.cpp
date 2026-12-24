@@ -39,10 +39,11 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 8;
+constexpr auto kBuild = 9;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
+constexpr auto kFresh = TimeId(60);
 constexpr auto kLook = 30 * 60 * crl::time(1000);
 constexpr auto kTimeout = std::chrono::seconds(30);
 constexpr auto kListLimit = 64 * 1024;
@@ -318,6 +319,7 @@ public:
 	}
 
 	void check(Fn<void(bool known)> done);
+	void fresh(Fn<void()> done);
 	void download();
 	void cancel();
 	void installAndRestart();
@@ -341,6 +343,7 @@ private:
 	bool _checking = false;
 	bool _installed = false;
 	TimeId _looked = 0;
+	TimeId _answered = 0;
 
 	QFile _file;
 	QNetworkReply *_reply = nullptr;
@@ -429,17 +432,37 @@ void Updater::check(Fn<void(bool known)> done) {
 	});
 }
 
+// What was found some hours ago may be not the newest any more, and nobody
+// wants to update twice in a row. Without an answer it goes on as it is.
+void Updater::fresh(Fn<void()> done) {
+	if (std::abs(base::unixtime::now() - _answered) < kFresh) {
+		done();
+	} else {
+		check([=](bool) { done(); });
+	}
+}
+
 void Updater::received(const QByteArray &list, bool good) {
 	_checking = false;
 	auto version = good ? Parse(list) : std::nullopt;
 	if (version) {
+		_answered = base::unixtime::now();
+		const auto replaces = (_state == State::Ready)
+			&& !_installed
+			&& (version->build > _version.build);
 		if (version->build <= kBuild) {
 			if (_state == State::Found) {
 				change(State::Latest);
 			}
-		} else if (_state == State::Latest || _state == State::Found) {
+		} else if (_state == State::Latest
+			|| _state == State::Found
+			|| replaces) {
 			_version = std::move(*version);
 			change(State::Found);
+			if (replaces) {
+				// The user has already agreed to the update.
+				download();
+			}
 		}
 	} else {
 		LOG(("LuxGram: could not check for updates."));
@@ -563,6 +586,8 @@ void Updater::failed(const QString &text) {
 	if (!_file.fileName().isEmpty()) {
 		_file.remove();
 	}
+	// The files go away when the next version is published.
+	_answered = 0;
 	change(State::Found);
 	Say(text);
 }
@@ -654,7 +679,7 @@ int Percent() {
 	return Instance ? Instance->percent() : 0;
 }
 
-void Press(not_null<Window::SessionController*> controller) {
+void Act(not_null<Window::SessionController*> controller) {
 	const auto state = Now();
 	if (state == State::Found) {
 		const auto &version = Instance->version();
@@ -688,6 +713,33 @@ void Press(not_null<Window::SessionController*> controller) {
 		}));
 	} else if (state == State::Ready) {
 		Instance->installAndRestart();
+	}
+}
+
+void Press(not_null<Window::SessionController*> controller) {
+	static auto Asking = false;
+	const auto before = Now();
+	if (before == State::Found || before == State::Ready) {
+		if (Asking) {
+			return;
+		}
+		Asking = true;
+		const auto weak = base::make_weak(controller);
+		Instance->fresh([=] {
+			Asking = false;
+			const auto strong = weak.get();
+			if (!Instance || !strong) {
+				return;
+			} else if (before == State::Ready && Now() == State::Loading) {
+				Say(Text(
+					"An even newer version is out, downloading it.",
+					"Вышла ещё более новая версия, скачиваю её."));
+			} else {
+				Act(strong);
+			}
+		});
+	} else {
+		Act(controller);
 	}
 }
 
