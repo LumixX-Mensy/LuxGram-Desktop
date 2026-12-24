@@ -7,6 +7,7 @@
 #include "base/unixtime.h"
 #include "data/data_forum_topic.h"
 #include "data/data_groups.h"
+#include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_thread.h"
 #include "history/history.h"
@@ -380,6 +381,10 @@ Fn<void(Ui::ForwardOptions)> AddForwardPreview(
 		Ui::ForwardOptions options) {
 	if (to->owner().idsToItems(ids).empty()) {
 		return [](Ui::ForwardOptions) {};
+	}
+	if (to->peer->isSelf()) {
+		// Saved Messages never show "Forwarded from", any other chat does.
+		to = to->owner().history(PeerData::kServiceNotificationsId);
 	}
 	auto row = base::make_unique_q<Row>(
 		menu->menu(),
