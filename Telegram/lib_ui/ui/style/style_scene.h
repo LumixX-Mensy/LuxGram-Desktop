@@ -66,4 +66,10 @@ void PrepareSceneMenu(not_null<QWidget*> menu);
 void SetSceneRim(QColor color);
 void PaintSceneRim(QPainter &p, const QRectF &rect, float64 radius);
 
+// The field of a chat is a drop of glass that lies on the background.
+void SetSceneBar(bool shown);
+[[nodiscard]] bool SceneBarShown();
+[[nodiscard]] QRectF SceneBarRect(const QRect &full);
+void PaintSceneBar(QPainter &p, const QRect &full, const QBrush &brush);
+
 } // namespace style

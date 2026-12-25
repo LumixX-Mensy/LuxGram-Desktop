@@ -791,6 +791,9 @@ void InitMessageFieldFade(
 
 	private:
 		void paintEvent(QPaintEvent *event) override {
+			if (style::SceneBarShown()) {
+				return; // It is a plain color, not the one of the glass.
+			}
 			auto p = QPainter(this);
 			p.drawTiledPixmap(rect(), _fade);
 		}

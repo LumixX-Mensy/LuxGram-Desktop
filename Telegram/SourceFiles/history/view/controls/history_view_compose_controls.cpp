@@ -410,7 +410,9 @@ void FieldHeader::init() {
 	) | rpl::on_next([=] {
 		auto p = QPainter(this);
 		const auto paused = _show->paused(Window::GifPauseReason::Any);
-		p.fillRect(rect(), st::historyComposeAreaBg);
+		if (!style::SceneBarShown()) {
+			p.fillRect(rect(), st::historyComposeAreaBg);
+		}
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {
@@ -3518,6 +3520,7 @@ void ComposeControls::initField() {
 		return false;
 	});
 	InitMessageFieldFade(_field, _st.field.textBg);
+	_field->setOverSceneBar(_st.radius <= 0);
 	_field->setEditLinkCallback(
 		DefaultEditLinkCallback(_show, _field, &_st.boxField));
 	_field->setEditLanguageCallback(DefaultEditLanguageCallback(_show));
@@ -6184,6 +6187,8 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 				- _st.starsSkip);
 		}
 		p.drawRoundedRect(full, _st.radius, _st.radius);
+	} else if (style::SceneBarShown()) {
+		style::PaintSceneBar(p, full, _st.bg);
 	} else {
 		p.fillRect(clip, _st.bg);
 	}

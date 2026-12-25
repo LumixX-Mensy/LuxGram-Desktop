@@ -1249,6 +1249,13 @@ void AyuSettings::setLuxGlass(bool val) {
 	Lux::RefreshGlass();
 }
 
+void AyuSettings::setLuxGlassTint(int val) {
+	if (_luxGlassTint.current() == val) return;
+	_luxGlassTint = val;
+	save();
+	Lux::RefreshGlass();
+}
+
 void AyuSettings::setLuxSleigh(bool val) {
 	if (_luxSleigh.current() == val) return;
 	_luxSleigh = val;
@@ -1533,6 +1540,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxSleigh", s._luxSleigh.current()},
 		{"luxPhotoSide", s._luxPhotoSide.current()},
 		{"luxMotion", s._luxMotion.current()},
+		{"luxGlassTint", s._luxGlassTint.current()},
 		{"luxSeekSeconds", Lux::SeekSeconds()},
 		{"luxHidePhone", s._luxHidePhone.current()},
 		{"luxExactNumbers", s._luxExactNumbers.current()},
@@ -1679,6 +1687,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxGlass = ValueOr(j, "luxGlass", defaults._luxGlass.current());
 	s._luxSleigh = ValueOr(j, "luxSleigh", defaults._luxSleigh.current());
 	s._luxPhotoSide = std::max(ValueOr(j, "luxPhotoSide", defaults._luxPhotoSide.current()), 0);
+	s._luxGlassTint = std::max(ValueOr(j, "luxGlassTint", defaults._luxGlassTint.current()), 0);
 	s._luxMotion = std::max(ValueOr(j, "luxMotion", defaults._luxMotion.current()), 0);
 	Lux::ApplySeekSeconds(ValueOr(j, "luxSeekSeconds", 0));
 	s._luxHidePhone = ValueOr(j, "luxHidePhone", defaults._luxHidePhone.current());

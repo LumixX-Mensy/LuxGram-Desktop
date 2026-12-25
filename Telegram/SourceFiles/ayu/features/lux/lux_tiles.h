@@ -15,6 +15,9 @@ class SessionController;
 namespace Lux {
 
 // All the styles as small pictures of a chat, the chosen one is marked.
+// The shades of the liquid glass, nothing while there is no glass.
+[[nodiscard]] object_ptr<Ui::RpWidget> CreateGlassDrops(QWidget *parent);
+
 [[nodiscard]] object_ptr<Ui::RpWidget> CreateStyleTiles(
 	QWidget *parent,
 	not_null<Window::SessionController*> controller);

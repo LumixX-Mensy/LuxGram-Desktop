@@ -3868,6 +3868,8 @@ void VoiceRecordBar::paintBar(QPaintEvent *e) {
 	}
 	if (_backgroundRect) {
 		_backgroundRect->paint(p, rect());
+	} else if (style::SceneBarShown()) {
+		style::PaintSceneBar(p, rect(), _st.bg);
 	} else {
 		p.fillRect(e->rect(), _st.bg);
 	}

@@ -47,6 +47,7 @@ constexpr auto kSameLight = 40.;
 
 struct Shown {
 	const Style *style = nullptr;
+	QColor hue; // Of the glass.
 	QSize size;
 	QImage blurred;
 	QBrush page;
@@ -547,10 +548,31 @@ void PutStyleColors(const Style &style, const Put &put) {
 		kBlurRadius);
 }
 
+// Not valid for a clear glass and where there is no glass.
+[[nodiscard]] QColor GlassHue(const Style &style) {
+	const auto &settings = AyuSettings::getInstance();
+	const auto index = settings.luxGlassTint();
+	const auto &list = GlassTints();
+	return ((style.scene == Scene::Glass || settings.luxGlass())
+		&& index > 0
+		&& index < int(list.size()))
+		? list[index].color
+		: QColor();
+}
+
 [[nodiscard]] QColor MenuTint(const Style &style) {
-	return WithAlpha(
+	const auto result = WithAlpha(
 		style.solid(),
 		(style.scene == Scene::Glass) ? 0x80 : 0xC4);
+	const auto hue = GlassHue(style);
+	return hue.isValid()
+		? Blend(result, hue, style.night ? 0.22 : 0.14)
+		: result;
+}
+
+[[nodiscard]] QColor RimColor(const Style &style) {
+	const auto hue = GlassHue(style);
+	return hue.isValid() ? Blend(style.edge, hue, 0.38) : style.edge;
 }
 
 void Render(not_null<const Style*> style, QSize size) {
@@ -562,13 +584,20 @@ void Render(not_null<const Style*> style, QSize size) {
 		PaintScene(p, *style, page.size());
 	}
 	const auto dim = style->night ? QColor(255, 255, 255) : QColor(0, 0, 0);
-	const auto card = Tinted(page, style->card);
+	const auto hue = GlassHue(*style);
+	auto card = Tinted(page, style->card);
+	if (hue.isValid()) {
+		card = Tinted(
+			std::move(card),
+			WithAlpha(hue, style->night ? 0x30 : 0x22));
+	}
 	auto blurred = SmallBlurred(page).scaled(
 		pixels,
 		Qt::IgnoreAspectRatio,
 		Qt::SmoothTransformation);
 
 	Current.style = style;
+	Current.hue = hue;
 	Current.size = size;
 	Current.over = Texture(
 		Tinted(card, WithAlpha(dim, style->night ? 0x18 : 0x0E)));
@@ -879,17 +908,22 @@ void Dress() {
 		style = GlassOver(&changed);
 	}
 	if (style && style->scene != Scene::None) {
-		if (Current.style != style || changed) {
+		if (Current.style != style
+			|| changed
+			|| Current.hue != GlassHue(*style)) {
 			Render(
 				style,
 				Current.size.isEmpty() ? FirstSize() : Current.size);
 		}
 		Install();
-		style::SetSceneRim(style->edge);
+		style::SetSceneBar((style->scene == Scene::Glass)
+			|| AyuSettings::getInstance().luxGlass());
+		style::SetSceneRim(RimColor(*style));
 		style::SetSceneSize(Current.size);
 	} else if (Current.style) {
 		Current = Shown();
 		style::SetSceneRim(QColor());
+		style::SetSceneBar(false);
 		style::SetSceneSize(QSize());
 	}
 	RefreshSnow();
@@ -897,14 +931,36 @@ void Dress() {
 
 void RefreshGlass() {
 	const auto before = Current.style;
+	const auto hue = Current.hue;
+	const auto bar = style::SceneBarShown();
 	Dress();
-	if (Current.style == before) {
+	if (Current.style == before
+		&& Current.hue == hue
+		&& style::SceneBarShown() == bar) {
 		return; // The style has a picture of its own.
 	} else if (!Current.style) {
 		Uninstall();
 	}
 	style::NotifyPaletteChanged();
 	RepaintAll();
+}
+
+const std::vector<GlassTint> &GlassTints() {
+	static const auto result = std::vector<GlassTint>{
+		{ "Clear", "Прозрачное", QColor() },
+		{ "Green", "Зелёное", QColor(0x22, 0xC5, 0x5E) },
+		{ "Blue", "Синее", QColor(0x2F, 0x86, 0xFF) },
+		{ "Red", "Красное", QColor(0xFF, 0x33, 0x47) },
+		{ "Purple", "Фиолетовое", QColor(0x92, 0x50, 0xFF) },
+		{ "Pink", "Розовое", QColor(0xFF, 0x5C, 0xAB) },
+		{ "Amber", "Янтарное", QColor(0xFF, 0xA2, 0x1F) },
+		{ "Turquoise", "Бирюзовое", QColor(0x12, 0xC4, 0xC9) },
+	};
+	return result;
+}
+
+bool GlassShown() {
+	return style::SceneBarShown();
 }
 
 void WatchWindow(not_null<QWidget*> window) {

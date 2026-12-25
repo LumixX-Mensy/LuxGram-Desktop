@@ -82,6 +82,15 @@ void Dress();
 // Call when "Liquid glass in any style" was switched on or off.
 void RefreshGlass();
 
+// The shades of the glass, the first one is clear.
+struct GlassTint {
+	const char *en = nullptr;
+	const char *ru = nullptr;
+	QColor color;
+};
+[[nodiscard]] const std::vector<GlassTint> &GlassTints();
+[[nodiscard]] bool GlassShown();
+
 // The windows tell their size and what is under a menu to be opened.
 void WatchWindow(not_null<QWidget*> window);
 

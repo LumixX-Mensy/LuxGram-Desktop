@@ -80,6 +80,16 @@ void BuildStyles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.getter = &AyuSettings::luxGlass,
 		.setter = &AyuSettings::setLuxGlass,
 	});
+	builder.add([](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
+		return {
+			.widget = Lux::CreateGlassDrops(ctx.container),
+			.margin = style::margins(
+				st::settingsButtonNoIcon.padding.left(),
+				0,
+				st::settingsButtonNoIcon.padding.right(),
+				0),
+		};
+	});
 	ayu.addSettingToggle({
 		.id = u"ayu/luxSleigh"_q,
 		.title = Lux::TextValue(

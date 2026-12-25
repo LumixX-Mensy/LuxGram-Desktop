@@ -2,6 +2,8 @@
 //
 #include "ui/style/style_scene.h"
 
+#include "ui/style/style_core_scale.h"
+
 #include <QtCore/QPointer>
 #include <QtGui/QLinearGradient>
 #include <QtGui/QPaintEngine>
@@ -27,6 +29,7 @@ struct Pinned {
 QSize SceneSize;
 QSize SceneWanted;
 QColor SceneRim;
+bool SceneBar = false;
 QPointer<QWidget> SceneHost;
 SceneCallbacks Callbacks;
 std::array<Pinned, 8> LastPinned;
@@ -205,6 +208,58 @@ void PaintSceneRim(QPainter &p, const QRectF &rect, float64 radius) {
 	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(QBrush(gradient), width));
 	p.drawRoundedRect(inner, radius - width / 2., radius - width / 2.);
+	p.restore();
+}
+
+void SetSceneBar(bool shown) {
+	SceneBar = shown;
+}
+
+bool SceneBarShown() {
+	return internal::SceneShown && SceneBar;
+}
+
+QRectF SceneBarRect(const QRect &full) {
+	const auto side = ConvertScaleExact(5.);
+	return QRectF(full).marginsRemoved(
+		{ side, ConvertScaleExact(1.), side, ConvertScaleExact(5.) });
+}
+
+void PaintSceneBar(QPainter &p, const QRect &full, const QBrush &brush) {
+	const auto rect = SceneBarRect(full);
+	const auto radius = std::min(
+		ConvertScaleExact(20.),
+		rect.height() / 2.);
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+
+	// A soft shadow lifts the drop off the background.
+	for (auto i = 3; i != 0; --i) {
+		const auto by = ConvertScaleExact(0.8) * i;
+		p.setBrush(QColor(0, 0, 0, 0x0E));
+		p.drawRoundedRect(
+			rect.marginsAdded({ by, 0., by, by * 1.5 }),
+			radius + by,
+			radius + by);
+	}
+	p.setBrush(brush);
+	p.drawRoundedRect(rect, radius, radius);
+
+	// The light that comes from above and gathers at the lower edge.
+	auto shine = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+	shine.setStops({
+		{ 0., QColor(255, 255, 255, 0x2B) },
+		{ 0.42, QColor(255, 255, 255, 0x0A) },
+		{ 0.75, QColor(255, 255, 255, 0x00) },
+		{ 1., QColor(255, 255, 255, 0x17) },
+	});
+	const auto origin = p.brushOrigin();
+	p.setBrushOrigin(0, 0);
+	p.setBrush(shine);
+	p.drawRoundedRect(rect, radius, radius);
+	PaintSceneRim(p, rect, radius);
+	p.setBrushOrigin(origin);
 	p.restore();
 }
 

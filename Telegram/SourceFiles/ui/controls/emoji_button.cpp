@@ -25,7 +25,9 @@ EmojiButton::EmojiButton(QWidget *parent, const style::EmojiButton &st)
 void EmojiButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
-	p.fillRect(e->rect(), _st.bg);
+	if (!style::SceneBarShown()) { // The glass of the field lies there.
+		p.fillRect(e->rect(), _st.bg);
+	}
 	const auto &st = _st.inner;
 	paintRipple(p, st.rippleAreaPosition.x(), st.rippleAreaPosition.y(), _rippleOverride ? &(*_rippleOverride)->c : nullptr);
 

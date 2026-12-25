@@ -376,6 +376,9 @@ public:
 		SubmitSettings settings,
 		Qt::KeyboardModifiers modifiers);
 	void customUpDown(bool isCustom);
+
+	// The background is not painted while a bar of glass lies under it.
+	void setOverSceneBar(bool over);
 	int borderAnimationStart() const;
 
 	not_null<QTextDocument*> document();
@@ -706,6 +709,7 @@ private:
 	bool _inHeightCheck = false;
 
 	bool _customUpDown = false;
+	bool _overSceneBar = false;
 
 	rpl::variable<QString> _placeholderFull;
 	QString _placeholder;

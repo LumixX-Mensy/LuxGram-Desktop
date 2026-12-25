@@ -2968,7 +2968,8 @@ void InputField::paintFlatSurrounding(
 		QRect clip,
 		float64 errorDegree,
 		float64 focusedDegree) {
-	if (_st.textBg->c.alphaF() > 0.) {
+	if (_st.textBg->c.alphaF() > 0.
+		&& !(_overSceneBar && style::SceneBarShown())) {
 		p.fillRect(clip, _st.textBg);
 	}
 	if (_st.border) {
@@ -4329,6 +4330,11 @@ QMimeData *InputField::createMimeDataFromSelectionInner() const {
 		std::move(selected)
 	).release();
 	return result ? result : new QMimeData;
+}
+
+void InputField::setOverSceneBar(bool over) {
+	_overSceneBar = over;
+	update();
 }
 
 void InputField::customUpDown(bool isCustom) {
