@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_voice_record_button.h"
 
+#include "ayu/features/lux/lux_record.h"
 #include "history/view/controls/voice_record/bubble.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
@@ -108,7 +109,10 @@ RecordBubbleFrame VoiceRecordButton::bubbleFrame() const {
 }
 
 void VoiceRecordButton::refreshBubble(bool iconChanged) {
-	const auto eligible = !_overlayFailed
+	// LuxGram: the button is glass, the overlay can paint only a solid one.
+	constexpr auto kSolid = false;
+	const auto eligible = kSolid
+		&& !_overlayFailed
 		&& isVisible()
 		&& _showProgress.current() == 1.
 		&& !_blobsHideLastTime
@@ -168,7 +172,15 @@ void VoiceRecordButton::init() {
 		const auto complete = (showProgress == 1.);
 		p.translate(_center, _center);
 		auto hq = PainterHighQualityEnabler(p);
-		PaintRecordBubble(p, *_blobs, bubbleFrame(), _overlayShown);
+		const auto frame = bubbleFrame();
+		_blobs->paint(p, QBrush(frame.color), frame.outerScale);
+		Lux::PaintRecordButton(
+			p,
+			frame.radius,
+			frame.color,
+			st::historyComposeAreaBg->c,
+			currentLevel(),
+			crl::now());
 
 		if (!complete) {
 			p.setOpacity(showProgress);

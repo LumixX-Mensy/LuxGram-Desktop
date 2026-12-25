@@ -39,7 +39,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 14;
+constexpr auto kBuild = 15;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -147,6 +147,30 @@ void WriteState(const QString &key, const QJsonValue &value) {
 	return good;
 }
 
+// What is new in this version and in all others that came after this one.
+[[nodiscard]] QString Missed(const QJsonObject &json) {
+	const auto heading = [](int build) {
+		return u"Windows %1:\n"_q.arg(build);
+	};
+	const auto latest = json.value("latest").toString().trimmed();
+	auto older = QString();
+	for (const auto &value : json.value("history").toArray()) {
+		const auto one = value.toObject();
+		const auto build = one.value("build").toInt();
+		if (build > kBuild) {
+			older += u"\n\n"_q
+				+ heading(build)
+				+ one.value("news").toString().trimmed();
+		}
+	}
+	return older.isEmpty()
+		? latest
+		: ((latest.isEmpty()
+			? QString()
+			: (heading(json.value("build").toInt()) + latest))
+			+ older).trimmed();
+}
+
 [[nodiscard]] std::optional<Version> Parse(const QByteArray &list) {
 	const auto json = QJsonDocument::fromJson(list).object();
 	auto result = Version{
@@ -159,6 +183,9 @@ void WriteState(const QString &key, const QJsonValue &value) {
 	if (const auto english = json.value("news_en").toString().trimmed()
 		; !Russian() && !english.isEmpty()) {
 		result.news = english;
+	}
+	if (json.contains("history")) {
+		result.news = Missed(json);
 	}
 	static const auto kHash = QRegularExpression(u"^[0-9a-f]{64}$"_q);
 	static const auto kName = QRegularExpression(

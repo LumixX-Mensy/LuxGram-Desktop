@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_record_bar.h"
 
 #include "api/api_send_progress.h"
+#include "ayu/features/lux/lux_record.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_voice_button.h"
 #include "base/event_filter.h"
@@ -3016,6 +3017,13 @@ void VoiceRecordBar::init() {
 			prepareOnSendPress();
 			_startTimer.callOnce(st::universalDuration);
 		} else if (e->type() == QEvent::MouseButtonRelease) {
+			if (_startTimer.isActive()
+				&& thrownToLock(static_cast<QMouseEvent*>(
+					e.get())->globalPos())) {
+				_startTimer.cancel();
+				startRecordingAndLock(_recordingVideo);
+				return;
+			}
 			checkTipRequired();
 			_startTimer.cancel();
 		}
@@ -3028,6 +3036,7 @@ void VoiceRecordBar::init() {
 		_listen->stopRequests(
 		) | rpl::take(1) | rpl::on_next([=] {
 			*_deleted = true;
+			burst();
 			hideAnimated();
 		}, _listen->lifetime());
 
@@ -3038,6 +3047,7 @@ void VoiceRecordBar::init() {
 
 	_cancel->setClickedCallback([=] {
 		*_deleted = true;
+		burst();
 		hideAnimated();
 	});
 
@@ -3424,7 +3434,16 @@ void VoiceRecordBar::startRecording() {
 				state->cursorProgress = inputProgress;
 			}
 		} else if (type == QEvent::MouseButtonRelease) {
+			if (thrownToLock(static_cast<QMouseEvent*>(
+					e.get())->globalPos())) {
+				_lock->show();
+				_lock->requestPaintProgress(1.);
+				return;
+			}
 			checkTipRequired();
+			if (!_inField.current() && hasDuration()) {
+				burst();
+			}
 			stop(_inField.current());
 		}
 	}, _recordingLifetime);
@@ -4154,6 +4173,32 @@ float64 VoiceRecordBar::calcLockProgress(QPoint globalPos) {
 	return Progress(localPos.y(), higher - lower);
 }
 
+// LuxGram: the mouse was released on its way up to the lock.
+bool VoiceRecordBar::thrownToLock(QPoint globalPos) {
+	const auto button = _send->mapFromGlobal(globalPos);
+	return (calcLockProgress(globalPos) >= 0.55)
+		&& (std::abs(button.x() - _send->width() / 2) < _lock->height());
+}
+
+// LuxGram: what is deleted burns and becomes snowflakes.
+void VoiceRecordBar::burst() {
+	const auto outer = _outerContainer.get();
+	const auto place = _listen
+		? Ui::MapFrom(outer, this, rect()).marginsRemoved(
+			{ height(), height() / 6, height(), height() / 6 })
+		: [&] {
+			const auto radius = st::historyRecordMainBlobMinRadius;
+			const auto center = Ui::MapFrom(
+				outer,
+				_level.get(),
+				_level->rect()).center();
+			return QRect(
+				center - QPoint(radius, radius),
+				QSize(radius, radius) * 2);
+		}();
+	Lux::BurstRecord(outer, place);
+}
+
 bool VoiceRecordBar::peekTTLState() const {
 	return _ttlButton && !_ttlButton->isDisabled();
 }
@@ -4232,6 +4277,7 @@ void VoiceRecordBar::showDiscardBox(
 			hideFast();
 			stopRecording(StopType::Cancel);
 		} else {
+			burst();
 			hideAnimated();
 		}
 		close();

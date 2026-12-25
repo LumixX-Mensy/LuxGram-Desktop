@@ -4,6 +4,8 @@
 # A build that people have already is never put out for the second time.
 # From the environment: GH_TOKEN, GITHUB_REPOSITORY, NEWS (what is new), for the PC also KEY_FILE and KEY_PASSWORD.
 import base64, hashlib, json, os, pathlib, shutil, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import news as texts
 
 kind, file, build, version = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 repo = os.environ['GITHUB_REPOSITORY']
@@ -60,13 +62,14 @@ def update(data, name):
         if len(data) > LIMIT:
             sys.exit('the APK is too big for the branch')
         (out / name).write_bytes(data)
-        info |= {'file': name, 'size': len(data), 'sha256': sha256, 'min_sdk': 23, 'news': news}
+        info |= {'file': name, 'size': len(data), 'sha256': sha256, 'min_sdk': 23}
     else:
         parts = [name] if len(data) <= LIMIT else ['%s.%03d' % (name, i + 1) for i in range((len(data) + LIMIT - 1) // LIMIT)]
         for i, part in enumerate(parts):
             (out / part).write_bytes(data[i * LIMIT:(i + 1) * LIMIT])
         text = 'luxgram-pc\n%d\n%d\n%s\n' % (build, len(data), sha256)
-        info |= {'size': len(data), 'sha256': sha256, 'parts': parts, 'news': news, 'sign': sign(text.encode())}
+        info |= {'size': len(data), 'sha256': sha256, 'parts': parts, 'sign': sign(text.encode())}
+    info |= texts.fields(kind, build, news, texts.older(now) if now else {})
     with open(out / 'update.json', 'w', encoding='utf-8', newline='\n') as f:
         json.dump(info, f, ensure_ascii=False, indent=1)
     (out / 'README.md').write_text(page(name, len(data)), encoding='utf-8', newline='\n')
@@ -91,7 +94,7 @@ if now and now['build'] == build:
     data = b''.join(run('git', 'show', 'FETCH_HEAD:' + part) for part in now.get('parts') or [now['file']])
     if hashlib.sha256(data).hexdigest() != now['sha256']:
         sys.exit('the file in the branch "updates" is broken')
-    news = now.get('news') or news
+    news = now.get('latest') or now.get('news') or news
     print('updates: build %d is there already' % build)
 else:
     data = pathlib.Path(file).read_bytes()

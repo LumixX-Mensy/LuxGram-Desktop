@@ -939,8 +939,12 @@ void Instance::play(
 		}
 		playStreamed(audioId, std::move(shared));
 	}
-	if (document->isVoiceMessage()
-		|| (document->isVideoMessage() && !IsViewOnceRound(audioId))) {
+	// In a preview a copy plays: its author is not told about it.
+	const auto item = document->owner().message(audioId.contextId());
+	const auto copy = item && !IsRealPlaybackContext(item);
+	if (!copy
+		&& (document->isVoiceMessage()
+			|| (document->isVideoMessage() && !IsViewOnceRound(audioId)))) {
 		document->owner().markMediaRead(document);
 	}
 	_playerStartedPlay.fire_copy({audioId.type()});

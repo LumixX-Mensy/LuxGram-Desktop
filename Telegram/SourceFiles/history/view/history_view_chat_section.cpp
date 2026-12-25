@@ -2124,7 +2124,11 @@ void ChatWidget::chooseAttach(
 				result.paths,
 				st::sendMediaPreviewSize,
 				premium);
-			list.overrideSendImagesAsPhotos = overrideSendImagesAsPhotos;
+			// LuxGram: "Photo" in the menu starts with the last choice
+			list.overrideSendImagesAsPhotos
+				= (overrideSendImagesAsPhotos == true)
+				? std::optional<bool>()
+				: overrideSendImagesAsPhotos;
 			confirmSendingFiles(std::move(list));
 		}
 	}), nullptr);

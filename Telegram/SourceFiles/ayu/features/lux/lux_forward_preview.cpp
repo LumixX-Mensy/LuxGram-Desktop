@@ -5,6 +5,8 @@
 #include "ayu/features/lux/lux_text.h"
 #include "base/random.h"
 #include "base/unixtime.h"
+#include "data/data_document.h"
+#include "data/data_file_click_handler.h"
 #include "data/data_forum_topic.h"
 #include "data/data_groups.h"
 #include "data/data_peer.h"
@@ -14,8 +16,10 @@
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "history/view/controls/history_view_forward_panel.h"
+#include "history/view/history_view_cursor_state.h"
 #include "history/view/history_view_element.h"
 #include "main/main_session.h"
+#include "media/player/media_player_instance.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/chat/forward_options_box.h"
@@ -32,6 +36,7 @@
 #include "styles/style_layers.h"
 #include "styles/style_widgets.h"
 
+#include <QtGui/QMouseEvent>
 #include <QtGui/QPainterPath>
 #include <QtGui/QScreen>
 
@@ -84,7 +89,12 @@ private:
 	};
 
 	void paintEvent(QPaintEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
 	int resizeGetHeight(int width) override;
+
+	[[nodiscard]] std::pair<Element*, QPoint> find(QPoint point) const;
 
 	void clear();
 	void removed(not_null<const HistoryItem*> item);
@@ -97,6 +107,7 @@ private:
 	const std::unique_ptr<Ui::ChatStyle> _style;
 	const std::unique_ptr<Delegate> _delegate;
 	std::vector<Entry> _entries;
+	PreviewSound _sound;
 
 };
 
@@ -113,7 +124,7 @@ Messages::Messages(
 , _style(std::make_unique<Ui::ChatStyle>(to->session().colorIndicesValue()))
 , _delegate(std::make_unique<Delegate>(_style.get(), [=] { update(); })) {
 	_style->apply(_theme.get());
-	setAttribute(Qt::WA_TransparentForMouseEvents);
+	setMouseTracking(true);
 
 	const auto session = &_to->session();
 	session->data().viewRepaintRequest(
@@ -137,9 +148,11 @@ Messages::~Messages() {
 }
 
 void Messages::clear() {
+	_sound.forget();
 	for (auto &entry : base::take(_entries)) {
 		entry.view = nullptr;
 		if (const auto item = entry.item) {
+			PreviewSound::Stop(item);
 			item->destroy();
 		}
 	}
@@ -152,6 +165,7 @@ void Messages::removed(not_null<const HistoryItem*> item) {
 	// Somebody clears the whole chat: the rest goes a bit later, as it may be
 	// in the list of that clearing already.
 	const auto session = &_to->session();
+	_sound.forget();
 	auto left = std::vector<FullMsgId>();
 	for (auto &entry : base::take(_entries)) {
 		entry.view = nullptr;
@@ -252,6 +266,42 @@ void Messages::paintEvent(QPaintEvent *e) {
 		p.translate(0, height);
 		context.translate(0, -height);
 	}
+}
+
+std::pair<Element*, QPoint> Messages::find(QPoint point) const {
+	point.setY(point.y() - st::msgMargin.bottom());
+	for (const auto &entry : _entries) {
+		const auto height = entry.view->height();
+		if (point.y() < height) {
+			return { entry.view.get(), point };
+		}
+		point.setY(point.y() - height);
+	}
+	return {};
+}
+
+void Messages::mousePressEvent(QMouseEvent *e) {
+	const auto [view, point] = find(e->pos());
+	if (e->button() != Qt::LeftButton
+		|| !view
+		|| !_sound.press(view, point)) {
+		e->ignore();
+	}
+}
+
+void Messages::mouseMoveEvent(QMouseEvent *e) {
+	const auto [view, point] = find(e->pos());
+	const auto over = view && PreviewSound::Over(view, point);
+	setCursor(over ? style::cur_pointer : style::cur_default);
+	if (view) {
+		_sound.move(view, point);
+	}
+	e->ignore();
+}
+
+void Messages::mouseReleaseEvent(QMouseEvent *e) {
+	const auto [view, point] = find(e->pos());
+	_sound.release(view, point);
 }
 
 class Row final : public Ui::Menu::ItemBase {
@@ -372,6 +422,79 @@ void Row::show(Data::ForwardOptions options) {
 }
 
 } // namespace
+
+std::shared_ptr<DocumentClickHandler> PreviewSound::Find(
+		not_null<Element*> view,
+		QPoint point) {
+	auto request = HistoryView::StateRequest();
+	request.flags = Ui::Text::StateRequest::Flag::LookupLink;
+	const auto state = view->textState(point, request);
+	auto link = std::dynamic_pointer_cast<DocumentClickHandler>(state.link);
+	if (!link
+		|| (!dynamic_cast<DocumentOpenClickHandler*>(link.get())
+			&& !dynamic_cast<VoiceSeekClickHandler*>(link.get()))) {
+		return nullptr;
+	}
+	const auto document = link->document();
+	return (document->isVoiceMessage()
+		|| document->isAudioFile()
+		|| document->isVideoMessage())
+		? link
+		: nullptr;
+}
+
+bool PreviewSound::Over(not_null<Element*> view, QPoint point) {
+	return Find(view, point) != nullptr;
+}
+
+bool PreviewSound::press(not_null<Element*> view, QPoint point) {
+	forget();
+	_link = Find(view, point);
+	if (!_link) {
+		return false;
+	}
+	_view = view;
+	_view->clickHandlerPressedChanged(_link, true);
+	return true;
+}
+
+void PreviewSound::move(not_null<Element*> view, QPoint point) {
+	if (_link && _view == view) {
+		_view->updatePressed(point);
+	}
+}
+
+void PreviewSound::release(Element *view, QPoint point) {
+	const auto was = base::take(_view);
+	const auto link = base::take(_link);
+	if (!was || !link) {
+		return;
+	}
+	const auto same = (was == view) && (Find(was, point) == link);
+	was->clickHandlerPressedChanged(link, false);
+	if (same && !dynamic_cast<VoiceSeekClickHandler*>(link.get())) {
+		::Media::Player::instance()->playPause(
+			AudioMsgId(link->document(), link->context()));
+	}
+}
+
+void PreviewSound::forget() {
+	_view = nullptr;
+	_link = nullptr;
+}
+
+void PreviewSound::Stop(not_null<const HistoryItem*> item) {
+	const auto player = ::Media::Player::instance();
+	for (const auto type : {
+		AudioMsgId::Type::Voice,
+		AudioMsgId::Type::Song,
+	}) {
+		const auto now = player->current(type);
+		if (now.audio() && now.contextId() == item->fullId()) {
+			player->stop(type, true);
+		}
+	}
+}
 
 Fn<void(Ui::ForwardOptions)> AddForwardPreview(
 		not_null<Ui::PopupMenu*> menu,

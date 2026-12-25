@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_draft_options.h"
 
+#include "ayu/features/lux/lux_forward_preview.h"
 #include "base/random.h"
 #include "base/timer_rpl.h"
 #include "base/unixtime.h"
@@ -162,6 +163,8 @@ private:
 	void clear(std::vector<Entry> entries);
 	[[nodiscard]] bool showsItem(not_null<const HistoryItem*> item) const;
 	void itemRemoved(not_null<const HistoryItem*> item);
+	[[nodiscard]] std::pair<Element*, QPoint> findView(
+		QPoint position) const;
 	void initElements();
 	void layoutElements(int width);
 	void relayoutRichView();
@@ -213,6 +216,7 @@ private:
 	bool _textCursor = false;
 	bool _linkCursor = false;
 	bool _selecting = false;
+	Lux::PreviewSound _sound;
 
 };
 
@@ -292,9 +296,11 @@ PreviewWrap::~PreviewWrap() {
 
 void PreviewWrap::clear(std::vector<Entry> entries) {
 	_elementLifetime.destroy();
+	_sound.forget();
 	for (auto &entry : entries) {
 		entry.view = nullptr;
 		if (const auto item = entry.item) {
+			Lux::PreviewSound::Stop(item);
 			item->destroy();
 		}
 	}
@@ -659,10 +665,15 @@ void PreviewWrap::mouseMoveEvent(QMouseEvent *e) {
 	const auto position = e->pos();
 	auto local = position - _position;
 	auto resolved = TextState();
+	auto sound = false;
 	for (auto &entry : _entries) {
 		const auto height = entry.view->height();
 		if (local.y() < height) {
 			resolved = entry.view->textState(local, request);
+			if (_section == Section::Forward) {
+				sound = Lux::PreviewSound::Over(entry.view.get(), local);
+				_sound.move(entry.view.get(), local);
+			}
 			break;
 		}
 		local.setY(local.y() - height);
@@ -673,7 +684,9 @@ void PreviewWrap::mouseMoveEvent(QMouseEvent *e) {
 	_link = (_section == Section::Link && resolved.overMessageText)
 		? resolved.link
 		: nullptr;
-	const auto link = (_link != nullptr) || (_pressedLink != nullptr);
+	const auto link = sound
+		|| (_link != nullptr)
+		|| (_pressedLink != nullptr);
 	if (_textCursor != text || _linkCursor != link) {
 		_textCursor = text;
 		_linkCursor = link;
@@ -707,8 +720,25 @@ void PreviewWrap::mouseMoveEvent(QMouseEvent *e) {
 	}());
 }
 
+std::pair<Element*, QPoint> PreviewWrap::findView(QPoint position) const {
+	auto local = position - _position;
+	for (const auto &entry : _entries) {
+		const auto height = entry.view->height();
+		if (local.y() < height) {
+			return { entry.view.get(), local };
+		}
+		local.setY(local.y() - height);
+	}
+	return {};
+}
+
 void PreviewWrap::mousePressEvent(QMouseEvent *e) {
-	if (!_over) {
+	if (_section == Section::Forward) {
+		const auto [view, local] = findView(e->pos());
+		if (view && e->button() == Qt::LeftButton) {
+			_sound.press(view, local);
+		}
+	} else if (!_over) {
 		return;
 	} else if (_rich) {
 		startRichSelection(e->pos(), _trippleClickTimer.isActive()
@@ -724,7 +754,10 @@ void PreviewWrap::mousePressEvent(QMouseEvent *e) {
 }
 
 void PreviewWrap::mouseReleaseEvent(QMouseEvent *e) {
-	if (_section == Section::Reply) {
+	if (_section == Section::Forward) {
+		const auto [view, local] = findView(e->pos());
+		_sound.release(view, local);
+	} else if (_section == Section::Reply) {
 		if (!_selecting) {
 			return;
 		} else if (_rich) {

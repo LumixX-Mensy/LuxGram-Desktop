@@ -2351,6 +2351,9 @@ void SendFilesBox::setupSendWayControls() {
 		sendWay.setSendImagesAsPhotos(!checked);
 		if (checkWithWay(sendWay)) {
 			_sendWay = sendWay;
+			if (_wayRemember) {
+				_wayRemember->setChecked(true); // LuxGram: the next ones too
+			}
 		} else {
 			Ui::PostponeCall(_sendImagesAsPhotos.data(), [=] {
 				_sendImagesAsPhotos->setChecked(!checked);

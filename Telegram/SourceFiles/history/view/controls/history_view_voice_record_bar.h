@@ -206,6 +206,8 @@ private:
 
 	[[nodiscard]] float64 calcLockProgress(QPoint globalPos);
 
+	[[nodiscard]] bool thrownToLock(QPoint globalPos);
+	void burst();
 	[[nodiscard]] bool peekTTLState() const;
 	[[nodiscard]] bool takeTTLState() const;
 

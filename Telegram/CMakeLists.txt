@@ -310,6 +310,8 @@ set(ayugram_files
         ayu/features/lux/sleigh/lux_santa.cpp
         ayu/features/lux/sleigh/lux_santa.h
         ayu/features/lux/sleigh/lux_santa_drawing.h
+        ayu/features/lux/lux_record.cpp
+        ayu/features/lux/lux_record.h
         ayu/features/lux/lux_snow.cpp
         ayu/features/lux/lux_snow.h
         ayu/features/lux/lux_styles.cpp
