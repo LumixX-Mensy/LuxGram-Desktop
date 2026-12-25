@@ -417,6 +417,7 @@ void VoiceLiveText::resume(float64 shift) {
 		_kept = std::move(kept);
 	}
 	_fixed = std::nullopt;
+	_typedUnits = 0;
 	_field = nullptr;
 	_paused = false;
 	_start = _recognizer->resume() + shift;
@@ -467,6 +468,36 @@ bool VoiceLiveText::handlesKeys() const {
 		|| _box
 		|| (_field && _field->menuShown())
 		|| isAncestorOf(QApplication::focusWidget());
+}
+
+bool VoiceLiveText::typeKey(not_null<QKeyEvent*> e) {
+	const auto key = e->key();
+	const auto moves = (key == Qt::Key_Backspace)
+		|| (key == Qt::Key_Delete)
+		|| (key == Qt::Key_Left)
+		|| (key == Qt::Key_Right)
+		|| (key == Qt::Key_Home)
+		|| (key == Qt::Key_End);
+	const auto types = !e->text().isEmpty()
+		&& e->text().front().isPrint()
+		&& !(e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier));
+	if (_field
+		|| _styling
+		|| isHidden()
+		|| (e->modifiers() & Qt::AltModifier)
+		|| !(types || (moves && !_shown.isEmpty()))) {
+		return false;
+	}
+	startEditing(std::nullopt);
+	auto copy = QKeyEvent(
+		QEvent::KeyPress,
+		key,
+		e->modifiers(),
+		e->text(),
+		e->isAutoRepeat(),
+		e->count());
+	QApplication::sendEvent(_field->rawTextEdit(), &copy);
+	return true;
 }
 
 base::unique_qptr<Ui::RpWidget> VoiceLiveText::createGhost() {
@@ -561,6 +592,11 @@ VoiceLiveText::Composed VoiceLiveText::composed() const {
 		for (const auto &unit : units) {
 			add(unit, _start);
 		}
+	} else if (_head && _typedUnits > 0) {
+		// The text was changed while speaking, only the new words go on.
+		for (auto i = _typedUnits; i < int(units.size()); ++i) {
+			add(units[i], _start);
+		}
 	} else if (!units.empty()) {
 		const auto &text = _recognizer->text();
 		const auto join = units.front().join;
@@ -602,11 +638,36 @@ void VoiceLiveText::refresh(Composed value) {
 			kTextOptions);
 	}
 	if (_field && !_fixed && _field->getLastText() != _shown) {
-		const auto position = _field->textCursor().position();
-		_field->setTextWithTags(
-			{ _shown },
-			Ui::InputField::HistoryAction::Clear);
-		_field->setCursorPosition(std::min(position, int(_shown.size())));
+		const auto position = _field->textCursor().atEnd()
+			? int(_shown.size())
+			: _field->textCursor().position();
+		const auto was = _field->getLastText();
+		const auto selected = _field->textCursor();
+		if (selected.hasSelection()) {
+			// LuxGram: new words don't take away what is selected to be copied.
+			auto same = 0;
+			const auto most = std::min(was.size(), _shown.size());
+			while (same < most && was[same] == _shown[same]) {
+				++same;
+			}
+			auto cursor = QTextCursor(_field->rawTextEdit()->document());
+			cursor.setPosition(same);
+			cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+			cursor.insertText(_shown.mid(same));
+			auto restored = _field->textCursor();
+			const auto size = int(_shown.size());
+			restored.setPosition(std::min(selected.anchor(), size));
+			restored.setPosition(
+				std::min(selected.position(), size),
+				QTextCursor::KeepAnchor);
+			_field->setTextCursor(restored);
+		} else {
+			_field->setTextWithTags(
+				{ _shown },
+				Ui::InputField::HistoryAction::Clear);
+			_field->setCursorPosition(
+				std::min(position, int(_shown.size())));
+		}
 	}
 	const auto base = _recognizer->language();
 	_languageName = base.isEmpty()
@@ -1107,7 +1168,7 @@ void VoiceLiveText::sendText() {
 	});
 }
 
-void VoiceLiveText::startEditing(QPoint point) {
+void VoiceLiveText::startEditing(std::optional<QPoint> point) {
 	_effects.clear();
 	_rebuild.clear();
 	const auto line = st::historyTextStyle.font->height;
@@ -1125,7 +1186,13 @@ void VoiceLiveText::startEditing(QPoint point) {
 	field->changes() | rpl::on_next([=] {
 		const auto text = field->getLastText();
 		if (text != _shown) {
-			_fixed = text;
+			if (_paused) {
+				_fixed = text;
+			} else {
+				_head = text;
+				_kept.clear();
+				_typedUnits = int(_recognizer->units().size());
+			}
 			refresh();
 		}
 	}, field->lifetime());
@@ -1139,8 +1206,12 @@ void VoiceLiveText::startEditing(QPoint point) {
 	field->show();
 	field->scrollTo(scroll);
 	const auto raw = field->rawTextEdit();
-	field->setTextCursor(
-		raw->cursorForPosition(raw->viewport()->mapFrom(this, point)));
+	if (point) {
+		field->setTextCursor(
+			raw->cursorForPosition(raw->viewport()->mapFrom(this, *point)));
+	} else {
+		field->setCursorPosition(int(_shown.size()));
+	}
 	field->setFocusFast();
 	update();
 }
@@ -1380,8 +1451,7 @@ void VoiceLiveText::paintEvent(QPaintEvent *e) {
 }
 
 void VoiceLiveText::mousePressEvent(QMouseEvent *e) {
-	if (_paused
-		&& !_field
+	if (!_field
 		&& !_styling
 		&& !_shown.isEmpty()
 		&& (e->button() == Qt::LeftButton)

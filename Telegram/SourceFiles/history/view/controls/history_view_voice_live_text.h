@@ -78,6 +78,7 @@ public:
 	void resume(float64 shift);
 	void setTrim(Trim trim, bool dragging);
 	[[nodiscard]] bool handlesKeys() const;
+	[[nodiscard]] bool typeKey(not_null<QKeyEvent*> e);
 	[[nodiscard]] base::unique_qptr<Ui::RpWidget> createGhost();
 
 protected:
@@ -123,7 +124,7 @@ private:
 	void showMenu();
 	void popupMenu(not_null<QWidget*> anchor);
 	void sendText();
-	void startEditing(QPoint point);
+	void startEditing(std::optional<QPoint> point);
 	void showStyles();
 	void showStylesBox();
 	void applyStyle(const Data::AiComposeTone *tone);
@@ -182,6 +183,7 @@ private:
 	crl::time _rebuildDuration = 0;
 	mtpRequestId _styleRequestId = 0;
 	int _trailing = 0;
+	int _typedUnits = 0; // Recognized units that _head has already.
 	int _textHeight = 0;
 	bool _paused = false;
 	bool _styling = false;

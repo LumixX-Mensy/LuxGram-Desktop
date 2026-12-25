@@ -2,6 +2,7 @@
 //
 #include "ayu/features/lux/lux_send.h"
 
+#include "ayu/ayu_settings.h"
 #include "ui/painter.h"
 #include "ui/style/style_core.h"
 #include "styles/style_chat_helpers.h"
@@ -83,6 +84,19 @@ void PaintSendPlane(
 	p.restore();
 }
 
+const std::vector<SendColor> &SendColors() {
+	static const auto result = std::vector<SendColor>{
+		{ "Blue", "Синий", QColor(0x3F, 0x97, 0xFF), QColor(0x15, 0x60, 0xD8) },
+		{ "Purple", "Фиолетовый", QColor(0x9A, 0x5C, 0xFF), QColor(0x4A, 0x1F, 0xB0) },
+		{ "Turquoise", "Бирюзовый", QColor(0x22, 0xC3, 0xC9), QColor(0x0A, 0x7F, 0x8C) },
+		{ "Green", "Зелёный", QColor(0x35, 0xC4, 0x6A), QColor(0x11, 0x7F, 0x3F) },
+		{ "Red", "Красный", QColor(0xF5, 0x50, 0x5F), QColor(0xB9, 0x1A, 0x31) },
+		{ "Pink", "Розовый", QColor(0xFF, 0x6B, 0xB5), QColor(0xC0, 0x2A, 0x78) },
+		{ "Orange", "Оранжевый", QColor(0xFF, 0x9F, 0x2E), QColor(0xD9, 0x6A, 0x0B) },
+	};
+	return result;
+}
+
 void PaintSendButton(QPainter &p, QRectF circle, bool over, bool disabled) {
 	auto hq = PainterHighQualityEnabler(p);
 	p.save();
@@ -92,8 +106,13 @@ void PaintSendButton(QPainter &p, QRectF circle, bool over, bool disabled) {
 		p.setBrush(st::historyRecordVoiceFg);
 	} else {
 		auto fill = QLinearGradient(circle.topLeft(), circle.bottomRight());
-		fill.setColorAt(0., over ? QColor(0xAD, 0x78, 0xFF) : QColor(0x9A, 0x5C, 0xFF));
-		fill.setColorAt(1., over ? QColor(0x5A, 0x2C, 0xC8) : QColor(0x4A, 0x1F, 0xB0));
+		const auto &list = SendColors();
+		const auto &color = list[std::clamp(
+			AyuSettings::getInstance().luxSendColor(),
+			0,
+			int(list.size()) - 1)];
+		fill.setColorAt(0., over ? color.top.lighter(112) : color.top);
+		fill.setColorAt(1., over ? color.bottom.lighter(118) : color.bottom);
 		p.setBrush(fill);
 	}
 	p.drawEllipse(circle);

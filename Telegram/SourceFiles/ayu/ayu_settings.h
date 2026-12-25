@@ -382,6 +382,7 @@ public:
 	[[nodiscard]] int luxPhotoSide() const { return _luxPhotoSide.current(); }
 	[[nodiscard]] int luxMotion() const { return _luxMotion.current(); }
 	[[nodiscard]] int luxGlassTint() const { return _luxGlassTint.current(); }
+	[[nodiscard]] int luxSendColor() const { return _luxSendColor.current(); }
 	[[nodiscard]] bool luxHidePhone() const { return _luxHidePhone.current(); }
 	[[nodiscard]] bool luxExactNumbers() const { return _luxExactNumbers.current(); }
 	[[nodiscard]] bool luxAskBeforeCall() const { return _luxAskBeforeCall.current(); }
@@ -500,6 +501,7 @@ public:
 	void setLuxSnow(bool val);
 	void setLuxGlass(bool val);
 	void setLuxGlassTint(int val);
+	void setLuxSendColor(int val);
 	void setLuxSleigh(bool val);
 	void setLuxPhotoSide(int val);
 	void setLuxMotion(int val);
@@ -872,6 +874,7 @@ private:
 	rpl::variable<int> _luxPhotoSide = 0;
 	rpl::variable<int> _luxMotion = 0;
 	rpl::variable<int> _luxGlassTint = 0;
+	rpl::variable<int> _luxSendColor = 0;
 	rpl::variable<bool> _luxHidePhone = false;
 	rpl::variable<bool> _luxExactNumbers = false;
 	rpl::variable<bool> _luxAskBeforeCall = false;

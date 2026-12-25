@@ -3,6 +3,7 @@
 #include "ayu/features/lux/lux_update.h"
 
 #include "ayu/features/lux/lux_text.h"
+#include "ayu/features/lux/patch/lux_patch.h"
 #include "base/timer.h"
 #include "base/unixtime.h"
 #include "base/zlib_help.h"
@@ -39,7 +40,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 18;
+constexpr auto kBuild = 19;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -72,6 +73,19 @@ a0/czreDRIeUSejfmB0liGUCAwEAAQ==
 -----END PUBLIC KEY-----
 )key";
 
+struct File {
+	QString name;
+	QString sha256;
+};
+
+// What has changed since the installed version, instead of the whole program.
+struct Patch {
+	QString file;
+	QString sha256;
+	qint64 size = 0;
+	std::vector<File> files;
+};
+
 struct Version {
 	int build = 0;
 	QString name;
@@ -79,6 +93,11 @@ struct Version {
 	QString sha256;
 	qint64 size = 0;
 	QStringList parts;
+	std::optional<Patch> patch;
+
+	[[nodiscard]] qint64 download() const {
+		return patch ? patch->size : size;
+	}
 };
 
 [[nodiscard]] QString StatePath() {
@@ -88,6 +107,11 @@ struct Version {
 [[nodiscard]] QString DownloadPath(const Version &version) {
 	return cWorkingDir()
 		+ u"tdata/lux_update_%1.zip"_q.arg(version.build);
+}
+
+[[nodiscard]] QString PatchPath(const Version &version) {
+	return cWorkingDir()
+		+ u"tdata/lux_update_%1.patch"_q.arg(version.build);
 }
 
 // Next to the program, so that the files can be just renamed later.
@@ -171,6 +195,63 @@ void WriteState(const QString &key, const QJsonValue &value) {
 			+ older).trimmed();
 }
 
+[[nodiscard]] bool GoodPath(const QString &name) {
+	static const auto kGood = QRegularExpression(
+		u"^(modules/)?([A-Za-z0-9_-][A-Za-z0-9._-]*/)*"_q
+		+ u"[A-Za-z0-9_-][A-Za-z0-9._-]*$"_q);
+	return (name == ProgramName())
+		|| (name.startsWith(u"modules/"_q) && kGood.match(name).hasMatch());
+}
+
+// Without a good one the whole program is downloaded, as it always was.
+[[nodiscard]] std::optional<Patch> ParsePatch(
+		const QJsonObject &json,
+		int build) {
+	static const auto kHash = QRegularExpression(u"^[0-9a-f]{64}$"_q);
+	static const auto kName = QRegularExpression(
+		u"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$"_q);
+	for (const auto &value : json.value("patches").toArray()) {
+		const auto one = value.toObject();
+		if (one.value("from").toInt() != kBuild) {
+			continue;
+		}
+		auto result = Patch{
+			.file = one.value("file").toString(),
+			.sha256 = one.value("sha256").toString().toLower(),
+			.size = one.value("size").toInteger(),
+		};
+		auto text = u"luxgram-pc-patch\n%1\n%2\n%3\n%4\n"_q
+			.arg(build)
+			.arg(kBuild)
+			.arg(result.size)
+			.arg(result.sha256);
+		auto good = (result.size > 0)
+			&& (result.size <= kSizeLimit)
+			&& kName.match(result.file).hasMatch()
+			&& kHash.match(result.sha256).hasMatch();
+		auto program = false;
+		for (const auto &entry : one.value("files").toArray()) {
+			const auto object = entry.toObject();
+			auto file = File{
+				.name = object.value("name").toString(),
+				.sha256 = object.value("sha256").toString().toLower(),
+			};
+			good = good
+				&& GoodPath(file.name)
+				&& kHash.match(file.sha256).hasMatch();
+			program = program || (file.name == ProgramName());
+			text += file.name + ' ' + file.sha256 + '\n';
+			result.files.push_back(std::move(file));
+		}
+		const auto signature = QByteArray::fromBase64(
+			one.value("sign").toString().toLatin1());
+		if (good && program && SignedByAuthor(text.toUtf8(), signature)) {
+			return result;
+		}
+	}
+	return std::nullopt;
+}
+
 [[nodiscard]] std::optional<Version> Parse(const QByteArray &list) {
 	const auto json = QJsonDocument::fromJson(list).object();
 	auto result = Version{
@@ -210,6 +291,12 @@ void WriteState(const QString &key, const QJsonValue &value) {
 		&& (result.parts.size() <= kPartsLimit)
 		&& kHash.match(result.sha256).hasMatch()
 		&& SignedByAuthor(text, signature);
+	if (good) {
+		result.patch = ParsePatch(json, result.build);
+		if (result.patch && result.patch->size >= result.size) {
+			result.patch = std::nullopt;
+		}
+	}
 	return good ? std::make_optional(std::move(result)) : std::nullopt;
 }
 
@@ -221,12 +308,64 @@ void WriteState(const QString &key, const QJsonValue &value) {
 		: QString();
 }
 
-[[nodiscard]] bool GoodPath(const QString &name) {
-	static const auto kGood = QRegularExpression(
-		u"^(modules/)?([A-Za-z0-9_-][A-Za-z0-9._-]*/)*"_q
-		+ u"[A-Za-z0-9_-][A-Za-z0-9._-]*$"_q);
-	return (name == ProgramName())
-		|| (name.startsWith(u"modules/"_q) && kGood.match(name).hasMatch());
+// The installed files are read, the new ones are written next to them.
+[[nodiscard]] bool ApplyPatch(
+		const QString &from,
+		const std::vector<File> &files,
+		const QString &to) {
+	auto opened = std::vector<std::unique_ptr<QFile>>();
+	const auto map = [&](const QString &path) {
+		opened.push_back(std::make_unique<QFile>(path));
+		const auto file = opened.back().get();
+		const auto data = file->open(QIODevice::ReadOnly)
+			? file->map(0, file->size())
+			: nullptr;
+		return LuxPatch::Span{ data, data ? uint64_t(file->size()) : 0 };
+	};
+	const auto patch = map(from);
+	auto old = std::vector<LuxPatch::Span>();
+	for (const auto &file : files) {
+		old.push_back(map(cExeDir()
+			+ (file.name == ProgramName() ? cExeName() : file.name)));
+		if (!old.back().data) {
+			return false;
+		}
+	}
+	if (!patch.data) {
+		return false;
+	}
+	auto index = -1;
+	auto output = std::unique_ptr<QFile>();
+	const auto good = LuxPatch::Apply(old, patch, [&](
+			int now,
+			const uint8_t *data,
+			size_t size) {
+		if (index != now) {
+			if (now < 0 || now >= int(files.size())) {
+				return false;
+			}
+			index = now;
+			const auto path = to + files[now].name;
+			output = std::make_unique<QFile>(path);
+			if (!QDir().mkpath(QFileInfo(path).absolutePath())
+				|| !output->open(QIODevice::WriteOnly)) {
+				return false;
+			}
+		}
+		return output->write(
+			reinterpret_cast<const char*>(data),
+			qint64(size)) == qint64(size);
+	}, nullptr);
+	if (!good || !output || !output->flush()) {
+		return false;
+	}
+	output = nullptr;
+	for (const auto &file : files) {
+		if (Sha256(to + file.name) != file.sha256) {
+			return false;
+		}
+	}
+	return true;
 }
 
 [[nodiscard]] bool UnpackCurrent(zlib::FileToRead &zip, const QString &path) {
@@ -342,7 +481,7 @@ public:
 		return _version;
 	}
 	[[nodiscard]] int percent() const {
-		return int(_ready * 100 / std::max(_version.size, qint64(1)));
+		return int(_ready * 100 / std::max(_size, qint64(1)));
 	}
 
 	void check(Fn<void(bool known)> done);
@@ -359,7 +498,10 @@ private:
 	void received(const QByteArray &list, bool good);
 	void nextPart();
 	void partFinished();
+	void begin();
+	void changeWhole();
 	void unpack();
+	void applyPatch();
 	[[nodiscard]] QNetworkReply *get(const QString &name);
 
 	QNetworkAccessManager _network;
@@ -377,6 +519,9 @@ private:
 	int _part = 0;
 	int _tries = 0;
 	int _shown = 0;
+	bool _patching = false;
+	QStringList _parts;
+	qint64 _size = 0;
 	qint64 _partStart = 0;
 	qint64 _ready = 0;
 
@@ -398,7 +543,7 @@ Updater::Updater() : _timer([=] { look(); }) {
 			QDir(unpacked).removeRecursively();
 		}
 		const auto left = QDir(data).entryList(
-			{ u"lux_update_*.zip"_q },
+			{ u"lux_update_*.zip"_q, u"lux_update_*.patch"_q },
 			QDir::Files);
 		for (const auto &name : left) {
 			QFile::remove(data + '/' + name);
@@ -504,7 +649,16 @@ void Updater::download() {
 	if (_state != State::Found) {
 		return;
 	}
-	_file.setFileName(DownloadPath(_version));
+	_patching = _version.patch.has_value();
+	begin();
+}
+
+void Updater::begin() {
+	_parts = _patching ? QStringList{ _version.patch->file } : _version.parts;
+	_size = _patching ? _version.patch->size : _version.size;
+	_file.setFileName(_patching
+		? PatchPath(_version)
+		: DownloadPath(_version));
 	if (!_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
 		failed(Text(
 			"The update could not be written to the disk.",
@@ -521,13 +675,13 @@ void Updater::nextPart() {
 	_file.resize(_partStart);
 	_file.seek(_partStart);
 	_ready = _partStart;
-	const auto reply = _reply = get(_version.parts[_part]);
+	const auto reply = _reply = get(_parts[_part]);
 	QObject::connect(reply, &QNetworkReply::readyRead, &_network, [=] {
 		if (_reply != reply) {
 			return;
 		}
 		const auto bytes = reply->readAll();
-		if (_ready + bytes.size() > _version.size
+		if (_ready + bytes.size() > _size
 			|| _file.write(bytes) != bytes.size()) {
 			reply->abort();
 			return;
@@ -556,6 +710,8 @@ void Updater::partFinished() {
 					nextPart();
 				}
 			});
+		} else if (_patching) {
+			changeWhole();
 		} else {
 			failed(Text(
 				"The update could not be downloaded. Try again later.",
@@ -565,11 +721,49 @@ void Updater::partFinished() {
 	}
 	_tries = 0;
 	_partStart = _ready;
-	if (++_part < _version.parts.size()) {
+	if (++_part < _parts.size()) {
 		nextPart();
+	} else if (_patching) {
+		applyPatch();
 	} else {
 		unpack();
 	}
+}
+
+// When anything at all goes wrong with the small update.
+void Updater::changeWhole() {
+	LOG(("LuxGram: the small update did not work, taking the whole one."));
+	_file.close();
+	_file.remove();
+	_patching = false;
+	begin();
+}
+
+void Updater::applyPatch() {
+	_file.close();
+	change(State::Unpacking);
+	crl::async([
+			from = _file.fileName(),
+			to = UnpackedPath(),
+			patch = *_version.patch] {
+		QDir(to).removeRecursively();
+		const auto good = (QFileInfo(from).size() == patch.size)
+			&& (Sha256(from) == patch.sha256)
+			&& ApplyPatch(from, patch.files, to);
+		QFile::remove(from);
+		if (!good) {
+			QDir(to).removeRecursively();
+		}
+		crl::on_main([=] {
+			if (!Instance) {
+				return;
+			} else if (good) {
+				Instance->change(State::Ready);
+			} else {
+				Instance->changeWhole();
+			}
+		});
+	});
 }
 
 void Updater::unpack() {
@@ -726,7 +920,7 @@ void Act(not_null<Window::SessionController*> controller) {
 	if (state == State::Found) {
 		const auto &version = Instance->version();
 		auto text = u"%1 (%2), "_q.arg(NameOf(version.build), version.name)
-			+ Ui::FormatSizeText(version.size);
+			+ Ui::FormatSizeText(version.download());
 		if (!version.news.isEmpty()) {
 			text += u"\n\n"_q + version.news;
 		}

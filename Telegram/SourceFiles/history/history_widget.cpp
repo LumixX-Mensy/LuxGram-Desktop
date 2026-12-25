@@ -239,6 +239,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/lux/lux_clear.h"
+#include "ayu/features/lux/lux_text.h"
+#include "mainwidget.h"
 #include "ayu/features/message_shot/message_shot.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "boxes/abstract_box.h"
@@ -779,6 +781,27 @@ HistoryWidget::HistoryWidget(
 	});
 	_attachDragAreas.photo->setDroppedCallback([=](const QMimeData *data) {
 		confirmSendingFiles(data, true);
+		Window::ActivateWindow(controller);
+	});
+	DragArea::SetupChooseChatArea(
+		this,
+		crl::guard(this, [=](not_null<const QMimeData*> d) {
+			return !_peer
+				&& !d->hasFormat(u"application/x-td-forward"_q)
+				&& (Storage::ComputeMimeDataState(d)
+					!= Storage::MimeDataState::None);
+		}),
+		Lux::Text("Drop files here", "Отпусти файлы здесь"),
+		Lux::Text("and choose a chat", "и выбери чат, куда отправить")
+	)->setDroppedCallback([=](const QMimeData *data) {
+		const auto shared = std::shared_ptr<QMimeData>(
+			Core::ShareMimeMediaData(data));
+		Window::ShowChooseRecipientBox(controller, [=](
+				not_null<Data::Thread*> thread) {
+			return controller->content()->filesOrForwardDrop(
+				thread,
+				shared.get());
+		});
 		Window::ActivateWindow(controller);
 	});
 	_attachDragAreas.photo->setArchiveDroppedCallback([=](

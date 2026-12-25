@@ -3,6 +3,7 @@
 #include "ayu/features/lux/lux_tiles.h"
 
 #include "ayu/ayu_settings.h"
+#include "ayu/features/lux/lux_send.h"
 #include "ayu/features/lux/lux_styles.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ui/effects/animations.h"
@@ -308,9 +309,10 @@ void Tiles::mouseReleaseEvent(QMouseEvent *e) {
 // Drops of colored glass in a row, the name of the chosen one is below.
 class Drops final : public Ui::RpWidget {
 public:
-	explicit Drops(QWidget *parent);
+	Drops(QWidget *parent, bool send);
 
 private:
+	[[nodiscard]] const std::vector<GlassTint> &list() const;
 	int resizeGetHeight(int newWidth) override;
 	void paintEvent(QPaintEvent *e) override;
 	void mouseMoveEvent(QMouseEvent *e) override;
@@ -320,11 +322,14 @@ private:
 	[[nodiscard]] float64 step() const;
 	[[nodiscard]] int dropAt(QPoint position) const;
 
+	const bool _send = false;
 	int _pressed = -1;
 
 };
 
-Drops::Drops(QWidget *parent) : RpWidget(parent) {
+Drops::Drops(QWidget *parent, bool send)
+: RpWidget(parent)
+, _send(send) {
 	setMouseTracking(true);
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
@@ -334,14 +339,25 @@ Drops::Drops(QWidget *parent) : RpWidget(parent) {
 	}, lifetime());
 }
 
+const std::vector<GlassTint> &Drops::list() const {
+	static const auto send = [] {
+		auto result = std::vector<GlassTint>();
+		for (const auto &color : SendColors()) {
+			result.push_back({ color.en, color.ru, color.top });
+		}
+		return result;
+	}();
+	return _send ? send : GlassTints();
+}
+
 int Drops::resizeGetHeight(int newWidth) {
-	return GlassShown()
+	return (_send || GlassShown())
 		? (style::ConvertScale(58) + st::normalFont->height)
 		: 0;
 }
 
 float64 Drops::step() const {
-	return std::min(Px(48), width() / float64(GlassTints().size()));
+	return std::min(Px(48), width() / float64(list().size()));
 }
 
 int Drops::dropAt(QPoint position) const {
@@ -349,7 +365,7 @@ int Drops::dropAt(QPoint position) const {
 	return (position.x() >= 0
 		&& position.y() >= 0
 		&& position.y() < style::ConvertScale(44)
-		&& index < int(GlassTints().size()))
+		&& index < int(list().size()))
 		? index
 		: -1;
 }
@@ -359,8 +375,10 @@ void Drops::paintEvent(QPaintEvent *e) {
 	auto hq = PainterHighQualityEnabler(p);
 	p.setBrushOrigin(0, 0);
 
-	const auto &list = GlassTints();
-	const auto chosen = AyuSettings::getInstance().luxGlassTint();
+	const auto &list = this->list();
+	const auto chosen = _send
+		? AyuSettings::getInstance().luxSendColor()
+		: AyuSettings::getInstance().luxGlassTint();
 	const auto radius = std::min(Px(14), step() / 2. - Px(5));
 	for (auto i = 0; i != int(list.size()); ++i) {
 		const auto center = QPointF(step() * (i + 0.5), Px(22));
@@ -393,7 +411,9 @@ void Drops::paintEvent(QPaintEvent *e) {
 				style::ConvertScale(46),
 				width(),
 				st::normalFont->height),
-			Text("Shade of the glass: ", "Оттенок стекла: ")
+			(_send
+				? Text("Send button: ", "Кнопка отправки: ")
+				: Text("Shade of the glass: ", "Оттенок стекла: "))
 				+ Text(list[chosen].en, list[chosen].ru).toLower(),
 			style::al_topleft);
 	}
@@ -412,7 +432,11 @@ void Drops::mousePressEvent(QMouseEvent *e) {
 void Drops::mouseReleaseEvent(QMouseEvent *e) {
 	const auto index = std::exchange(_pressed, -1);
 	if (index >= 0 && index == dropAt(e->pos())) {
-		AyuSettings::getInstance().setLuxGlassTint(index);
+		if (_send) {
+			AyuSettings::getInstance().setLuxSendColor(index);
+		} else {
+			AyuSettings::getInstance().setLuxGlassTint(index);
+		}
 		update();
 	}
 }
@@ -420,7 +444,11 @@ void Drops::mouseReleaseEvent(QMouseEvent *e) {
 } // namespace
 
 object_ptr<Ui::RpWidget> CreateGlassDrops(QWidget *parent) {
-	return object_ptr<Drops>(parent);
+	return object_ptr<Drops>(parent, false);
+}
+
+object_ptr<Ui::RpWidget> CreateSendDrops(QWidget *parent) {
+	return object_ptr<Drops>(parent, true);
 }
 
 object_ptr<Ui::RpWidget> CreateStyleTiles(

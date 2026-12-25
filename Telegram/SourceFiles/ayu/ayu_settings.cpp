@@ -1250,6 +1250,15 @@ void AyuSettings::setLuxGlass(bool val) {
 	Lux::RefreshGlass();
 }
 
+void AyuSettings::setLuxSendColor(int val) {
+	if (_luxSendColor.current() == val) return;
+	_luxSendColor = val;
+	save();
+	for (const auto widget : QApplication::topLevelWidgets()) {
+		widget->update();
+	}
+}
+
 void AyuSettings::setLuxGlassTint(int val) {
 	if (_luxGlassTint.current() == val) return;
 	_luxGlassTint = val;
@@ -1549,6 +1558,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxPhotoSide", s._luxPhotoSide.current()},
 		{"luxMotion", s._luxMotion.current()},
 		{"luxGlassTint", s._luxGlassTint.current()},
+		{"luxSendColor", s._luxSendColor.current()},
 		{"luxSeekSeconds", Lux::SeekSeconds()},
 		{"luxHidePhone", s._luxHidePhone.current()},
 		{"luxExactNumbers", s._luxExactNumbers.current()},
@@ -1696,6 +1706,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxGlass = ValueOr(j, "luxGlass", defaults._luxGlass.current());
 	s._luxSleigh = ValueOr(j, "luxSleigh", defaults._luxSleigh.current());
 	s._luxPhotoSide = std::max(ValueOr(j, "luxPhotoSide", defaults._luxPhotoSide.current()), 0);
+	s._luxSendColor = std::max(ValueOr(j, "luxSendColor", defaults._luxSendColor.current()), 0);
 	s._luxGlassTint = std::max(ValueOr(j, "luxGlassTint", defaults._luxGlassTint.current()), 0);
 	s._luxMotion = std::max(ValueOr(j, "luxMotion", defaults._luxMotion.current()), 0);
 	Lux::ApplySeekSeconds(ValueOr(j, "luxSeekSeconds", 0));

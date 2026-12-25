@@ -18,6 +18,9 @@ namespace Lux {
 // The shades of the liquid glass, nothing while there is no glass.
 [[nodiscard]] object_ptr<Ui::RpWidget> CreateGlassDrops(QWidget *parent);
 
+// The colours of the "Send" button.
+[[nodiscard]] object_ptr<Ui::RpWidget> CreateSendDrops(QWidget *parent);
+
 [[nodiscard]] object_ptr<Ui::RpWidget> CreateStyleTiles(
 	QWidget *parent,
 	not_null<Window::SessionController*> controller);

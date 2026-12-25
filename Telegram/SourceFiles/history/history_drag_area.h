@@ -39,6 +39,13 @@ public:
 		not_null<Ui::RpWidget*> container,
 		Fn<void(const QString &localUrl)> connectProxy);
 
+	// LuxGram: files that are dropped while no chat is open.
+	static not_null<DragArea*> SetupChooseChatArea(
+		not_null<Ui::RpWidget*> container,
+		Fn<bool(not_null<const QMimeData*>)> filter,
+		const QString &text,
+		const QString &subtext);
+
 	[[nodiscard]] static int MinimalHeight();
 
 	void setText(const QString &text, const QString &subtext);

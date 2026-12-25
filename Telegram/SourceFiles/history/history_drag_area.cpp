@@ -560,6 +560,58 @@ void DragArea::SetupProxyDropArea(
 	});
 }
 
+not_null<DragArea*> DragArea::SetupChooseChatArea(
+		not_null<Ui::RpWidget*> container,
+		Fn<bool(not_null<const QMimeData*>)> filter,
+		const QString &text,
+		const QString &subtext) {
+	container->setAcceptDrops(true);
+	const auto area = Ui::CreateChild<DragArea>(container.get());
+	area->hide();
+	area->setIcon(&st::dragIconFiles);
+	area->setText(text, subtext);
+
+	const auto process = [=](not_null<QEvent*> event) {
+		switch (event->type()) {
+		case QEvent::DragEnter: {
+			const auto e = static_cast<QDragEnterEvent*>(event.get());
+			if (!filter(e->mimeData())) {
+				return;
+			}
+			area->setGeometry(container->rect().marginsRemoved(st::dragMargin));
+			area->raise();
+			area->otherEnter();
+			e->setDropAction(Qt::IgnoreAction);
+			e->accept();
+		} break;
+		case QEvent::DragLeave:
+		case QEvent::Leave:
+		case QEvent::MouseButtonRelease:
+			if (!area->isHidden()) {
+				area->otherLeave();
+			}
+			break;
+		case QEvent::Drop: {
+			const auto e = static_cast<QDropEvent*>(event.get());
+			if (!area->isHidden()) {
+				area->hideFast();
+				e->setDropAction(Qt::CopyAction);
+				e->accept();
+			}
+		} break;
+		}
+	};
+	container->events() | rpl::on_next(process, container->lifetime());
+	base::install_event_filter(area, [=](not_null<QEvent*> event) {
+		if (event->type() != QEvent::Leave
+			&& event->type() != QEvent::MouseButtonRelease) {
+			process(event);
+		}
+		return base::EventFilterResult::Continue;
+	});
+	return area;
+}
+
 int DragArea::MinimalHeight() {
 	return st::dragHeight + 2 * std::max(
 		st::dragPadding.top(),

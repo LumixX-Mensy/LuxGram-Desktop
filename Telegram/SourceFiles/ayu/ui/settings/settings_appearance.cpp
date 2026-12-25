@@ -90,6 +90,12 @@ void BuildStyles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 				0),
 		};
 	});
+	builder.add([](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
+		return {
+			.widget = Lux::CreateSendDrops(ctx.container),
+			.margin = st::settingsButtonNoIcon.padding,
+		};
+	});
 	ayu.addSettingToggle({
 		.id = u"ayu/luxSleigh"_q,
 		.title = Lux::TextValue(

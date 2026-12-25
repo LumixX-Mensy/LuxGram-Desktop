@@ -326,6 +326,8 @@ set(ayugram_files
         ayu/features/lux/lux_tiles.h
         ayu/features/lux/lux_update.cpp
         ayu/features/lux/lux_update.h
+        ayu/features/lux/patch/lux_patch.cpp
+        ayu/features/lux/patch/lux_patch.h
         ayu/features/translator/ayu_translator.cpp
         ayu/features/translator/ayu_translator.h
         ayu/features/translator/ayu_translate_provider.cpp
@@ -387,6 +389,10 @@ endif()
 
 target_precompile_headers(Telegram PRIVATE $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${src_loc}/stdafx.h>)
 
+# Small updates of LuxGram, the same file is used on Android.
+set_source_files_properties(${src_loc}/ayu/features/lux/patch/lux_patch.cpp PROPERTIES
+    SKIP_PRECOMPILE_HEADERS ON
+)
 # The voices of LuxGram, the same file is used on Android.
 set_source_files_properties(${src_loc}/ayu/features/lux/voice/lux_voice.cpp PROPERTIES
     SKIP_PRECOMPILE_HEADERS ON

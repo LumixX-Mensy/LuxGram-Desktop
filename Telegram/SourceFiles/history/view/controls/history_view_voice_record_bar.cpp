@@ -3439,6 +3439,15 @@ void VoiceRecordBar::startRecording() {
 				if (!_discardBox
 					&& !_settingsBox
 					&& isRecordingLocked()
+					&& _liveText
+					&& !_liveText->handlesKeys()
+					&& KeyMeantForComposer(parentWidget(), _outerContainer)
+					&& _liveText->typeKey(static_cast<QKeyEvent*>(e.get()))) {
+					return Result::Cancel;
+				}
+				if (!_discardBox
+					&& !_settingsBox
+					&& isRecordingLocked()
 					&& !(_liveText && _liveText->handlesKeys())
 					&& Ui::ShouldSubmit(
 						static_cast<QKeyEvent*>(e.get()),
@@ -4203,9 +4212,12 @@ void VoiceRecordBar::installListenStateFilter() {
 			const auto isSpace = (key == Qt::Key_Space);
 			const auto isEnter = (key == Qt::Key_Enter
 				|| key == Qt::Key_Return);
-			if ((!isSpace && !isEnter)
-				|| !KeyMeantForComposer(parentWidget(), _outerContainer)) {
+			if (!KeyMeantForComposer(parentWidget(), _outerContainer)) {
 				return Result::Continue;
+			} else if (!isSpace && !isEnter) {
+				return (_liveText && !_discardBox && _liveText->typeKey(keyEvent))
+					? Result::Cancel
+					: Result::Continue;
 			}
 			if (isSpace && !keyEvent->isAutoRepeat() && _listen) {
 				_listen->playPause();
