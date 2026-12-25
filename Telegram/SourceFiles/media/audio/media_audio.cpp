@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/audio/media_audio.h"
 
+#include "ayu/ayu_settings.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "media/audio/media_audio_ffmpeg_loader.h"
@@ -21,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <al.h>
 #include <alc.h>
+#include <alext.h>
 
 Q_DECLARE_METATYPE(AudioMsgId);
 Q_DECLARE_METATYPE(VoiceWaveform);
@@ -103,7 +105,18 @@ bool CreatePlaybackDevice() {
 		return false;
 	}
 
-	AudioContext = alcCreateContext(AudioDevice, nullptr);
+	// Voice messages may be made louder than they are, the limiter keeps the
+	// peaks from crackling. It does nothing to what is not too loud.
+	const auto limited = std::array<ALCint, 3>{
+		ALC_OUTPUT_LIMITER_SOFT,
+		ALC_TRUE,
+		0,
+	};
+	AudioContext = alcCreateContext(
+		AudioDevice,
+		(alcIsExtensionPresent(AudioDevice, "ALC_SOFT_output_limiter")
+			? limited.data()
+			: nullptr));
 	alcMakeContextCurrent(AudioContext);
 	if (ContextErrorHappened()) {
 		DestroyPlaybackDevice();
@@ -238,6 +251,7 @@ namespace Player {
 namespace {
 
 constexpr auto kVolumeRound = 10000;
+constexpr auto kMaxVoiceVolume = 5.;
 constexpr auto kPreloadSeconds = 2LL; // preload next part if less than 2 seconds remains
 constexpr auto kFadeDuration = crl::time(500);
 constexpr auto kCheckPlaybackPositionTimeout = crl::time(100); // 100ms per check audio position
@@ -254,17 +268,23 @@ rpl::producer<AudioMsgId> Updated() {
 
 // Thread: Any. Must be locked: AudioMutex.
 float64 ComputeVolume(AudioMsgId::Type type) {
+	// Voice and video messages have a volume of their own that goes above
+	// the usual one, there it is not a curve anymore but plain times.
+	const auto boost = (type == AudioMsgId::Type::Voice)
+		? std::max(mixer()->getVoiceVolume(), 1.)
+		: 1.;
 	const auto gain = [&] {
 		switch (type) {
 		case AudioMsgId::Type::Voice:
-			return VolumeMultiplierAll * mixer()->getSongVolume();
+			return VolumeMultiplierAll
+				* std::min(mixer()->getVoiceVolume(), 1.);
 		case AudioMsgId::Type::Song:
 			return VolumeMultiplierSong * mixer()->getSongVolume();
 		case AudioMsgId::Type::Video: return mixer()->getVideoVolume();
 		}
 		return 1.;
 	}();
-	return gain * gain * gain;
+	return gain * gain * gain * boost;
 }
 
 Mixer *mixer() {
@@ -274,6 +294,7 @@ Mixer *mixer() {
 void Mixer::Track::createStream(AudioMsgId::Type type) {
 	alGenSources(1, &stream.source);
 	alSourcef(stream.source, AL_PITCH, 1.f);
+	alSourcef(stream.source, AL_MAX_GAIN, float(kMaxVoiceVolume));
 	alSource3f(stream.source, AL_POSITION, 0, 0, 0);
 	alSource3f(stream.source, AL_VELOCITY, 0, 0, 0);
 	alSourcei(stream.source, AL_LOOPING, 0);
@@ -537,6 +558,7 @@ Mixer::Mixer(not_null<Audio::Instance*> instance)
 : _instance(instance)
 , _volumeVideo(kVolumeRound)
 , _volumeSong(kVolumeRound)
+, _volumeVoice(kVolumeRound)
 , _fader(new Fader(&_faderThread))
 , _loader(new Loaders(&_loaderThread)) {
 	connect(this, SIGNAL(suppressSong()), _fader, SLOT(onSuppressSong()));
@@ -545,6 +567,14 @@ Mixer::Mixer(not_null<Audio::Instance*> instance)
 
 	Core::App().settings().songVolumeChanges(
 	) | rpl::on_next([=] {
+		InvokeQueued(_fader, [fader = _fader] {
+			fader->songVolumeChanged();
+		});
+	}, _lifetime);
+
+	AyuSettings::getInstance().luxVoiceVolumeValue(
+	) | rpl::on_next([=](int percent) {
+		setVoiceVolume(percent / 100.);
 		InvokeQueued(_fader, [fader = _fader] {
 			fader->songVolumeChanged();
 		});
@@ -1171,6 +1201,15 @@ void Mixer::setSongVolume(float64 volume) {
 
 float64 Mixer::getSongVolume() const {
 	return float64(_volumeSong.loadAcquire()) / kVolumeRound;
+}
+
+void Mixer::setVoiceVolume(float64 volume) {
+	_volumeVoice.storeRelease(int(base::SafeRound(
+		std::clamp(volume, 0., kMaxVoiceVolume) * kVolumeRound)));
+}
+
+float64 Mixer::getVoiceVolume() const {
+	return float64(_volumeVoice.loadAcquire()) / kVolumeRound;
 }
 
 void Mixer::setVideoVolume(float64 volume) {

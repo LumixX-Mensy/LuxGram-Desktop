@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
+#include "ayu/ayu_settings.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_button.h"
@@ -125,6 +126,15 @@ Widget::Widget(
 
 	updateVolumeToggleIcon();
 	_volumeToggle->setClickedCallback([=] {
+		if (_voiceVolume.current()) {
+			auto &settings = AyuSettings::getInstance();
+			const auto now = settings.luxVoiceVolume();
+			if (now > 0) {
+				_rememberedVoiceVolume = now;
+			}
+			settings.setLuxVoiceVolume(now ? 0 : _rememberedVoiceVolume);
+			return;
+		}
 		const auto volume = (Core::App().settings().songVolume() > 0)
 			? 0.
 			: Core::App().settings().rememberedSongVolume();
@@ -133,6 +143,12 @@ Widget::Widget(
 		mixer()->setSongVolume(volume);
 	});
 	Core::App().settings().songVolumeChanges(
+	) | rpl::on_next([=] {
+		updateVolumeToggleIcon();
+	}, lifetime());
+	rpl::merge(
+		AyuSettings::getInstance().luxVoiceVolumeChanges() | rpl::to_empty,
+		_voiceVolume.changes() | rpl::to_empty
 	) | rpl::on_next([=] {
 		updateVolumeToggleIcon();
 	}, lifetime());
@@ -196,7 +212,7 @@ Widget::Widget(
 		handleSongUpdate(state);
 	}, lifetime());
 
-	PrepareVolumeDropdown(_volume.get(), controller, _volumeToggle->events(
+	PrepareVolumeDropdown(_volume.get(), _voiceVolume.value(), _volumeToggle->events(
 	) | rpl::filter([=](not_null<QEvent*> e) {
 		return (e->type() == QEvent::Wheel);
 	}) | rpl::map([=](not_null<QEvent*> e) {
@@ -280,6 +296,11 @@ void Widget::setupRightControls() {
 	raw->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(raw);
+		if (style::SceneShown()) {
+			// The fade has one flat color, over a picture it would be a patch.
+			p.fillRect(clip, st::mediaPlayerBg);
+			return;
+		}
 		const auto &icon = st::mediaPlayerControlsFade;
 		const auto fade = QRect(0, 0, icon.width(), raw->height());
 		if (fade.intersects(clip)) {
@@ -295,8 +316,11 @@ void Widget::setupRightControls() {
 }
 
 void Widget::updateVolumeToggleIcon() {
-	_volumeToggle->setIconOverride([] {
-		const auto volume = Core::App().settings().songVolume();
+	const auto voice = _voiceVolume.current();
+	_volumeToggle->setIconOverride([&] {
+		const auto volume = voice
+			? (AyuSettings::getInstance().luxVoiceVolume() / 100.)
+			: Core::App().settings().songVolume();
 		return (volume == 0.)
 			? &st::mediaPlayerVolumeIcon0
 			: (volume < 0.66)
@@ -665,6 +689,7 @@ void Widget::updateControlsVisibility() {
 void Widget::setType(AudioMsgId::Type type) {
 	if (_type != type) {
 		_type = type;
+		_voiceVolume = (type == AudioMsgId::Type::Voice);
 		handleSongChange();
 		updateControlsVisibility();
 		updateLabelsGeometry();

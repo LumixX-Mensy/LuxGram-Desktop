@@ -151,6 +151,8 @@ private:
 	object_ptr<PlayButton> _playPause;
 	object_ptr<Ui::IconButton> _nextTrack = { nullptr };
 	object_ptr<Ui::IconButton> _volumeToggle;
+	rpl::variable<bool> _voiceVolume = false; // Not the one of the music.
+	int _rememberedVoiceVolume = 100;
 	object_ptr<Ui::IconButton> _repeatToggle;
 	object_ptr<Ui::IconButton> _orderToggle;
 	object_ptr<SpeedButton> _speedToggle;

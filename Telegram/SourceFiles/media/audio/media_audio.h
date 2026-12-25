@@ -179,6 +179,8 @@ public:
 	// Thread: Any.
 	void setSongVolume(float64 volume);
 	float64 getSongVolume() const;
+	void setVoiceVolume(float64 volume); // Up to kMaxVoiceVolume.
+	float64 getVoiceVolume() const;
 	void setVideoVolume(float64 volume);
 	float64 getVideoVolume() const;
 
@@ -307,6 +309,7 @@ private:
 
 	QAtomicInt _volumeVideo;
 	QAtomicInt _volumeSong;
+	QAtomicInt _volumeVoice;
 
 	friend class Fader;
 	friend class Loaders;

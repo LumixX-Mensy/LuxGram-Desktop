@@ -27,9 +27,17 @@ private:
 		int y,
 		float strokeOpacity);
 	[[nodiscard]] int cellWidth() const;
+	[[nodiscard]] QString shownIcon(int index) const;
+	[[nodiscard]] int colorsTop() const;
+	[[nodiscard]] float64 colorStep() const;
+	[[nodiscard]] int colorAt(QPoint position) const;
+	void paintColors(QPainter &p);
+	void choose(const QString &icon);
+	void updateHeight();
 
 	Ui::Animations::Simple _animation;
 	QString _wasSelected;
+	std::map<QString, QString> _foxes; // With the background chosen last.
 	std::unordered_map<QString, QImage> _cachedIcons;
 
 };

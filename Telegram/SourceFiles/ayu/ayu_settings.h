@@ -402,6 +402,7 @@ public:
 	[[nodiscard]] int luxRoundSide() const { return _luxRoundSide.current(); }
 	[[nodiscard]] int luxRoundBitrate() const { return _luxRoundBitrate.current(); }
 	[[nodiscard]] int luxVoice() const { return _luxVoice.current(); }
+	[[nodiscard]] int luxVoiceVolume() const { return _luxVoiceVolume.current(); }
 
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
@@ -522,6 +523,9 @@ public:
 	void setLuxRoundSide(int val);
 	void setLuxRoundBitrate(int val);
 	void setLuxVoice(int val);
+
+	// In percent, up to 500. Saved only when the slider is let go.
+	void setLuxVoiceVolume(int val, bool finished = true);
 
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeValue() const { return _useGlobalGhostMode.value(); }
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeChanges() const { return _useGlobalGhostMode.changes(); }
@@ -756,6 +760,8 @@ public:
 	[[nodiscard]] rpl::producer<int> luxRoundBitrateValue() const { return _luxRoundBitrate.value(); }
 	[[nodiscard]] rpl::producer<int> luxRoundBitrateChanges() const { return _luxRoundBitrate.changes(); }
 	[[nodiscard]] rpl::producer<int> luxVoiceValue() const { return _luxVoice.value(); }
+	[[nodiscard]] rpl::producer<int> luxVoiceVolumeValue() const { return _luxVoiceVolume.value(); }
+	[[nodiscard]] rpl::producer<int> luxVoiceVolumeChanges() const { return _luxVoiceVolume.changes(); }
 	[[nodiscard]] rpl::producer<int> luxVoiceChanges() const { return _luxVoice.changes(); }
 
 	friend void to_json(nlohmann::json &j, const AyuSettings &s);
@@ -886,6 +892,7 @@ private:
 	rpl::variable<int> _luxRoundSide = 400;
 	rpl::variable<int> _luxRoundBitrate = 0;
 	rpl::variable<int> _luxVoice = 0;
+	rpl::variable<int> _luxVoiceVolume = 100;
 
 	rpl::variable<bool> _useGlobalGhostMode = true;
 	std::map<uint64, std::unique_ptr<GhostModeAccountSettings>> _ghostAccounts;

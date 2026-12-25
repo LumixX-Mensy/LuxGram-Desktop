@@ -7,46 +7,56 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/object_ptr.h"
+#include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
 
 class QWheelEvent;
-
-namespace Ui {
-class MediaSlider;
-} // namespace Ui
-
-namespace Window {
-class SessionController;
-} // namespace Window
 
 namespace Media::Player {
 
 class Dropdown;
 
+// A tall drop that gets filled. Voice and video messages go up to 500%: the
+// lower half of it is the usual volume, the upper one makes them louder.
 class VolumeController final : public Ui::RpWidget {
 public:
-	VolumeController(
-		QWidget *parent,
-		not_null<Window::SessionController*> controller);
+	VolumeController(QWidget *parent, rpl::producer<bool> voice);
 
-	void setIsVertical(bool vertical);
 	void outerWheelEvent(not_null<QWheelEvent*> e);
 
 protected:
-	void resizeEvent(QResizeEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+	void wheelEvent(QWheelEvent *e) override;
+	void enterEventHook(QEnterEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
 
 private:
-	void setVolume(float64 volume);
-	void applyVolumeChange(float64 volume);
+	[[nodiscard]] QRectF barRect() const;
+	[[nodiscard]] int current() const;
+	[[nodiscard]] float64 toShare(int percent) const;
+	[[nodiscard]] int toPercent(float64 share) const;
 
-	object_ptr<Ui::MediaSlider> _slider;
+	void moveTo(QPoint position);
+	void apply(int percent, bool finished);
+	void refresh(anim::type animated);
+	void setWide(bool wide);
+
+	bool _voice = false;
+	bool _pressed = false;
+	bool _wide = false;
+	float64 _share = 0.;
+	int _wheel = 0;
+	Ui::Animations::Simple _shareAnimation;
+	Ui::Animations::Simple _wideAnimation;
 
 };
 
 void PrepareVolumeDropdown(
 	not_null<Dropdown*> dropdown,
-	not_null<Window::SessionController*> controller,
+	rpl::producer<bool> voice,
 	rpl::producer<not_null<QWheelEvent*>> outerWheelEvents);
 
 } // namespace Media::Player

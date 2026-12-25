@@ -675,6 +675,7 @@ void AyuSettings::validate() {
 	validateRange(_luxRoundSide, 240, 640, defaults._luxRoundSide);
 	validateRange(_luxRoundBitrate, 0, 8000, defaults._luxRoundBitrate);
 	validateRange(_luxVoice, 0, 5, defaults._luxVoice);
+	validateRange(_luxVoiceVolume, 0, 500, defaults._luxVoiceVolume);
 
 	const auto embeddedType = _messageShotSettings._embeddedThemeType.current();
 	const auto embeddedTypeValid = (embeddedType == -1) || (embeddedType >= 0 && embeddedType <= 3); // from Window::Theme::EmbeddedType::DayBlue to Window::Theme::EmbeddedType::NightGreen
@@ -1401,6 +1402,13 @@ void AyuSettings::setLuxRoundBitrate(int val) {
 	save();
 }
 
+void AyuSettings::setLuxVoiceVolume(int val, bool finished) {
+	_luxVoiceVolume = std::clamp(val, 0, 500);
+	if (finished) {
+		save();
+	}
+}
+
 void AyuSettings::setLuxVoice(int val) {
 	if (_luxVoice.current() == val) return;
 	_luxVoice = val;
@@ -1562,6 +1570,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"luxRoundSide", s._luxRoundSide.current()},
 		{"luxRoundBitrate", s._luxRoundBitrate.current()},
 		{"luxVoice", s._luxVoice.current()},
+		{"luxVoiceVolume", s._luxVoiceVolume.current()},
 		{"messageShotSettings", s._messageShotSettings}
 	};
 }
@@ -1616,7 +1625,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._showGroupReactions = ValueOr(j, "showGroupReactions", defaults._showGroupReactions.current());
 	s._showPrivateChatReactions = ValueOr(j, "showPrivateChatReactions", defaults._showPrivateChatReactions.current());
 	s._appIcon = ValueOr(j, "appIcon", defaults._appIcon.current());
-	if (!ranges::contains(AyuAssets::allIcons(), s._appIcon.current())) {
+	if (!AyuAssets::isKnownIcon(s._appIcon.current())) {
 		s._appIcon = defaults._appIcon.current();
 	}
 	s._simpleQuotesAndReplies = ValueOr(j, "simpleQuotesAndReplies", defaults._simpleQuotesAndReplies.current());
@@ -1710,6 +1719,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._luxRoundSide = ValueOr(j, "luxRoundSide", defaults._luxRoundSide.current());
 	s._luxRoundBitrate = ValueOr(j, "luxRoundBitrate", defaults._luxRoundBitrate.current());
 	s._luxVoice = ValueOr(j, "luxVoice", defaults._luxVoice.current());
+	s._luxVoiceVolume = ValueOr(j, "luxVoiceVolume", defaults._luxVoiceVolume.current());
 
 	const auto messageShotSettings = j.find("messageShotSettings");
 	if (messageShotSettings != j.end() && messageShotSettings->is_object()) {
