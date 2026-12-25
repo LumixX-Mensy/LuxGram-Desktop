@@ -103,6 +103,7 @@ void LoadIcons() {
 const std::vector<QString> &allIcons() {
 	static const auto result = std::vector<QString>{
 		DEFAULT_ICON,
+		u"plane"_q,
 		u"blue"_q,
 		u"green"_q,
 		u"pink"_q,

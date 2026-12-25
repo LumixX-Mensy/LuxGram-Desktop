@@ -94,6 +94,7 @@ private:
 	[[nodiscard]] QRect sendEllipseRect() const;
 	[[nodiscard]] QRect scheduleEllipseRect() const;
 	[[nodiscard]] QRect sendIconRect() const;
+	[[nodiscard]] QRectF luxCircle() const;
 
 	void paintRecord(QPainter &p, bool over);
 	void paintRound(QPainter &p, bool over);

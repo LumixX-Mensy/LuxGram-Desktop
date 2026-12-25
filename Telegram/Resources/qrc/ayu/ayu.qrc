@@ -2,6 +2,8 @@
     <qresource prefix="/gui">
         <file alias="art/ayu/default/app.png">../../art/ayu/default/app.png</file>
         <file alias="art/ayu/default/app_icon.ico">../../art/ayu/default/app_icon.ico</file>
+        <file alias="art/ayu/plane/app.png">../../art/ayu/plane/app.png</file>
+        <file alias="art/ayu/plane/app_icon.ico">../../art/ayu/plane/app_icon.ico</file>
         <file alias="art/ayu/blue/app.png">../../art/ayu/blue/app.png</file>
         <file alias="art/ayu/blue/app_icon.ico">../../art/ayu/blue/app_icon.ico</file>
         <file alias="art/ayu/green/app.png">../../art/ayu/green/app.png</file>

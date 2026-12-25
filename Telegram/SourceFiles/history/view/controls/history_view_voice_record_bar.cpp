@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_send_progress.h"
 #include "ayu/features/lux/lux_record.h"
+#include "ayu/features/lux/lux_send.h"
 #include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_voice_button.h"
 #include "base/event_filter.h"
@@ -803,6 +804,8 @@ public:
 		Fn<void(VoiceLiveText::Trim, bool)> trimChanged);
 
 	void requestPaintProgress(float64 progress);
+	// LuxGram: called after the bar has painted its own background.
+	void paint();
 	void prepareSendAnimation();
 	void startSendAnimation();
 	[[nodiscard]] rpl::producer<> stopRequests() const;
@@ -815,6 +818,8 @@ public:
 	[[nodiscard]] rpl::lifetime &lifetime();
 
 private:
+	Fn<void()> _paint;
+
 	struct TrimGeometry {
 		QRect frame;
 		QRect leftHandle;
@@ -982,8 +987,7 @@ void ListenWrap::init() {
 		updateControlGeometry();
 	}, _lifetime);
 
-	_parent->paintRequest(
-	) | rpl::on_next([=](const QRect &clip) {
+	_paint = [=] {
 		auto p = QPainter(_parent);
 		auto hq = PainterHighQualityEnabler(p);
 		const auto progress = _showProgress.current();
@@ -1040,42 +1044,18 @@ void ListenWrap::init() {
 			} else {
 				p.fillRect(bgRect, _st.bg);
 			}
-			p.setPen(Qt::NoPen);
-			p.setBrush(anim::with_alpha(
+			Lux::PaintVoiceStrip(
+				p,
+				bgRect,
+				((canTrim() && !trimFrameRect.isEmpty())
+					? QRect(
+						trimFrameRect.x(),
+						bgRect.y(),
+						trimFrameRect.width(),
+						bgRect.height()).intersected(bgRect)
+					: bgRect),
 				_st.cancelActive->c,
-				st::historyRecordWaveformOutsideAlpha));
-			p.drawRoundedRect(bgRect, radius, radius);
-			if (canTrim() && !trimFrameRect.isEmpty()) {
-				const auto activeBgRect = trimFrameRect.intersected(bgRect);
-				auto clipPath = QPainterPath();
-				clipPath.addRoundedRect(bgRect, radius, radius);
-				p.save();
-				p.setClipPath(clipPath);
-				if (activeBgRect.isEmpty()) {
-					p.fillRect(bgRect, _st.cancelActive);
-				} else {
-					if (activeBgRect.x() > bgRect.x()) {
-						p.fillRect(
-							QRect(
-								bgRect.x(),
-								bgRect.y(),
-								activeBgRect.x() - bgRect.x(),
-								bgRect.height()),
-							_st.cancelActive);
-					}
-					if (rect::right(activeBgRect) < rect::right(bgRect)) {
-						p.fillRect(
-							QRect(
-								rect::right(activeBgRect) + 1,
-								bgRect.y(),
-								rect::right(bgRect)
-									- rect::right(activeBgRect),
-								bgRect.height()),
-							_st.cancelActive);
-					}
-				}
-				p.restore();
-			}
+				_st.bg->c);
 
 			// Waveform paint.
 			const auto waveformRect = (progress == 1.)
@@ -1182,26 +1162,22 @@ void ListenWrap::init() {
 					const auto leftLineX = trimFrameRect.x();
 					const auto rightLineX = rect::right(trimFrameRect);
 					if (lineHeight > 0) {
-						p.fillRect(leftLineX, lineTop, 1, lineHeight, _st.bg);
+						const auto line = QColor(255, 255, 255, 90);
+						p.fillRect(leftLineX, lineTop, 1, lineHeight, line);
 						if (rightLineX != leftLineX) {
 							p.fillRect(
 								rightLineX,
 								lineTop,
 								1,
 								lineHeight,
-								_st.bg);
+								line);
 						}
 					}
 				}
 
 				const auto controlRect = shownControlRect();
 				if (!controlRect.isEmpty()) {
-					p.setPen(Qt::NoPen);
-					p.setBrush(_st.cancelActive);
-					p.drawRoundedRect(
-						controlRect,
-						controlRect.height() / 2.,
-						controlRect.height() / 2.);
+					Lux::PaintVoicePill(p, controlRect);
 
 					const auto textOpacity = controlTextOpacity(controlRect);
 					if (textOpacity > 0.) {
@@ -1224,7 +1200,7 @@ void ListenWrap::init() {
 				}
 			}
 		}
-	}, _lifetime);
+	};
 
 	initPlayButton();
 	initPlayProgress();
@@ -1805,6 +1781,10 @@ void ListenWrap::updateControlGeometry() {
 	}
 	_playPauseButton->resize(iconWidth, controlHeight);
 	placePlayButton();
+}
+
+void ListenWrap::paint() {
+	_paint();
 }
 
 void ListenWrap::placePlayButton() {
@@ -3036,7 +3016,6 @@ void VoiceRecordBar::init() {
 		_listen->stopRequests(
 		) | rpl::take(1) | rpl::on_next([=] {
 			*_deleted = true;
-			burst();
 			hideAnimated();
 		}, _listen->lifetime());
 
@@ -3047,7 +3026,6 @@ void VoiceRecordBar::init() {
 
 	_cancel->setClickedCallback([=] {
 		*_deleted = true;
-		burst();
 		hideAnimated();
 	});
 
@@ -3441,9 +3419,6 @@ void VoiceRecordBar::startRecording() {
 				return;
 			}
 			checkTipRequired();
-			if (!_inField.current() && hasDuration()) {
-				burst();
-			}
 			stop(_inField.current());
 		}
 	}, _recordingLifetime);
@@ -3880,6 +3855,13 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 }
 
 void VoiceRecordBar::paintEvent(QPaintEvent *e) {
+	paintBar(e);
+	if (_listen) {
+		_listen->paint();
+	}
+}
+
+void VoiceRecordBar::paintBar(QPaintEvent *e) {
 	auto p = QPainter(this);
 	if (_showAnimation.animating()) {
 		p.setOpacity(showAnimationRatio());
@@ -4180,25 +4162,6 @@ bool VoiceRecordBar::thrownToLock(QPoint globalPos) {
 		&& (std::abs(button.x() - _send->width() / 2) < _lock->height());
 }
 
-// LuxGram: what is deleted burns and becomes snowflakes.
-void VoiceRecordBar::burst() {
-	const auto outer = _outerContainer.get();
-	const auto place = _listen
-		? Ui::MapFrom(outer, this, rect()).marginsRemoved(
-			{ height(), height() / 6, height(), height() / 6 })
-		: [&] {
-			const auto radius = st::historyRecordMainBlobMinRadius;
-			const auto center = Ui::MapFrom(
-				outer,
-				_level.get(),
-				_level->rect()).center();
-			return QRect(
-				center - QPoint(radius, radius),
-				QSize(radius, radius) * 2);
-		}();
-	Lux::BurstRecord(outer, place);
-}
-
 bool VoiceRecordBar::peekTTLState() const {
 	return _ttlButton && !_ttlButton->isDisabled();
 }
@@ -4277,7 +4240,6 @@ void VoiceRecordBar::showDiscardBox(
 			hideFast();
 			stopRecording(StopType::Cancel);
 		} else {
-			burst();
 			hideAnimated();
 		}
 		close();

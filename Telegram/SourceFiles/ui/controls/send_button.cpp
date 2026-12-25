@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/send_button.h"
 
+#include "ayu/features/lux/lux_send.h"
 #include "lang/lang_keys.h"
 #include "lang/lang_tag.h"
 #include "lottie/lottie_icon.h"
@@ -347,6 +348,16 @@ void SendButton::paintCancel(QPainter &p, bool over) {
 }
 
 void SendButton::paintSend(QPainter &p, bool over) {
+	if (!_state.fillBgOverride.isValid()) {
+		// LuxGram: the circle is the same wherever a message is sent.
+		const auto circle = luxCircle();
+		Lux::PaintSendButton(p, circle, over, isDisabled());
+		if (!isDisabled() && _st.sendIconFillPadding > 0) {
+			auto color = QColor(255, 255, 255, 40);
+			paintRipple(p, sendEllipseRect().topLeft(), &color);
+		}
+		return;
+	}
 	const auto &sendIcon = over ? _st.inner.iconOver : _st.inner.icon;
 	if (const auto padding = _st.sendIconFillPadding; padding > 0) {
 		const auto ellipse = sendEllipseRect();
@@ -440,13 +451,8 @@ void SendButton::paintAiStyle(QPainter &p, bool over, float64 changed) {
 	const auto icon = sendIconRect();
 	const auto shown = aiStylePlane(changed) * _aiStyle->progressOpacity();
 	if (shown > 0.) {
-		const auto &sendIcon = over ? _st.inner.iconOver : _st.inner.icon;
 		p.setOpacity(shown);
-		if (isDisabled()) {
-			sendIcon.paintInCenter(p, icon, st::historyRecordVoiceFg->c);
-		} else {
-			sendIcon.paintInCenter(p, icon);
-		}
+		Lux::PaintSendButton(p, luxCircle(), over, isDisabled());
 		p.setOpacity(1.);
 	}
 	auto layout = SendAiStyleEffect::Layout{
@@ -588,6 +594,21 @@ QRect SendButton::scheduleEllipseRect() const {
 		QSize(
 			st::historyScheduleIcon.width(),
 			st::historyScheduleIcon.height()));
+}
+
+QRectF SendButton::luxCircle() const {
+	if (_st.sendIconFillPadding > 0) {
+		return QRectF(sendEllipseRect());
+	}
+	const auto icon = QRectF(sendIconRect());
+	const auto side = std::min(
+		icon.width() * 1.42,
+		std::min(width(), height()) * 1.);
+	return QRectF(
+		icon.center().x() - side / 2.,
+		icon.center().y() - side / 2.,
+		side,
+		side);
 }
 
 QRect SendButton::sendIconRect() const {

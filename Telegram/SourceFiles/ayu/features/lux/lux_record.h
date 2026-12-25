@@ -14,8 +14,4 @@ void PaintRecordButton(
 	float64 level,
 	crl::time now);
 
-// A deleted recording flashes, falls apart into grains and snowflakes.
-// The place is in the coordinates of the parent.
-void BurstRecord(not_null<QWidget*> parent, QRect place);
-
 } // namespace Lux

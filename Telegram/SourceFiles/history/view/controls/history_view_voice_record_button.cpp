@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_record_button.h"
 
 #include "ayu/features/lux/lux_record.h"
+#include "ayu/features/lux/lux_send.h"
 #include "history/view/controls/voice_record/bubble.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
@@ -197,11 +198,10 @@ void VoiceRecordButton::init() {
 			if (state == Type::Send) {
 				const auto icon = st::historySendIcon;
 				const auto position = st::historyRecordSendIconPosition;
-				icon.paint(
+				Lux::PaintSendPlane(
 					p,
-					-icon.width() / 2 + position.x(),
-					-icon.height() / 2 + position.y(),
-					0,
+					QPointF(position) / 2.,
+					icon.width() * 1.4,
 					st::historyRecordVoiceFgActiveIcon->c);
 			} else {
 				const auto index = (state == Type::Record)
