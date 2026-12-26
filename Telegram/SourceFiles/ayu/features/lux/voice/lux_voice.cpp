@@ -19,11 +19,17 @@ constexpr auto kKnown = 26; // so many numbers of the average shape are known
 constexpr auto kShape = 46; // so many numbers are left of the spectrum
 constexpr auto kGrid = 320;
 constexpr auto kKnots = 4; // places in the spectrum which move on their own
+constexpr auto kParts = 6; // of the spectrum, each is as much a tone or a hiss as it was in the speech
+constexpr float kPartAt[kParts] = { 500.f, 1500.f, 2700.f, 4200.f, 6500.f, 9500.f };
 constexpr float kKnotAt[kKnots] = { 500.f, 1300.f, 2600.f, 5000.f };
 
 // The average shape of speech and how much it moves, every voice is brought to it: kNeutral, kNeutralSpread.
 #include "lux_voice_neutral.inc"
 constexpr auto kNeutralMelody = .19f; // of an octave
+constexpr auto kRoomRise = 1.0035f; // 3 dB a second
+constexpr auto kRoomOver = 1.7f; // the smallest power of a noise is less than its usual one
+constexpr auto kRoomLeast = .1f;
+constexpr auto kAirFrom = .15f;
 
 struct Kind {
 	float pitch; // Hz
@@ -49,11 +55,11 @@ struct Kind {
 constexpr Kind kKinds[kVoices] = {
 	{},
 	//pitch mel   size   breath jitter shim  tilt  low  gain pres  crisp half second pitch size whisper drive hall
-	{ 285.f, 1.15f, 1.25f, .05f, .003f, .02f, .3f, -3.f, 0.f, 2.f, 1.06f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Child
-	{ 212.f, 1.05f, 1.08f, .08f, .003f, .02f, .2f, 0.f, 0.f, 1.f, 1.08f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Girl
-	{ 94.f, .85f, .89f, .02f, .004f, .03f, -.4f, 3.f, 0.f, 1.5f, 1.10f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Man
-	{ 78.f, .65f, .82f, .07f, .016f, .09f, 0.f, 4.f, -1.f, 2.5f, 1.10f, .16f, 0.f, 0.f, 0.f, 0.f, .22f, 0.f }, // Rough
-	{ 66.f, .50f, .72f, .04f, .010f, .06f, .3f, 5.f, -4.f, 4.f, 1.15f, .26f, .50f, 1.995f, .80f, .30f, .40f, .34f }, // Demon
+	{ 255.f, 1.10f, 1.20f, .02f, .003f, .02f, .3f, -3.f, 0.f, 3.f, 1.20f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Child
+	{ 204.f, 1.05f, 1.07f, .03f, .003f, .02f, .2f, 0.f, 0.f, 2.f, 1.20f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Girl
+	{ 100.f, .90f, .92f, .01f, .003f, .02f, 0.f, 2.f, 0.f, 3.f, 1.20f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f }, // Man
+	{ 84.f, .75f, .87f, .02f, .010f, .07f, .2f, 3.f, -1.f, 4.f, 1.20f, .08f, .35f, .5f, 1.f, 0.f, .08f, 0.f }, // Rough
+	{ 78.f, .60f, .82f, .02f, .006f, .04f, .3f, 3.f, -2.f, 5.f, 1.20f, .06f, .80f, .5f, 1.f, .06f, .15f, .10f }, // Demon: the words stay clear, the growl lies an octave below them
 };
 
 // ChaCha20 with a key from the system: nobody can work out by what amounts the voice was moved.
@@ -214,7 +220,7 @@ struct Pitch {
 struct Frame {
 	float hz = 100.f; // of the new voice
 	float voiced = 0.f;
-	float edge = 5000.f; // above it the voice is mostly noise
+	std::array<float, kParts> air = {}; // 0: a clear tone there, 1: only noise
 	std::vector<Complex> first; // logarithm of the filter that makes this sound, for every step of the spectrum
 	std::vector<Complex> second;
 };
@@ -276,7 +282,7 @@ struct VoiceChanger::Private {
 			colour[j] = j ? Limit(random.bell(), -2.f, 2.f) * (j < 3 ? .20f : j < 12 ? .11f : j < kKnown ? .03f : 0.f) : 0.f;
 			lively[j] = std::exp(.05f * Limit(random.bell(), -2.f, 2.f));
 		}
-		sizeOwn = std::exp(.05f * Limit(random.bell(), -2.f, 2.f));
+		sizeOwn = std::exp(.02f * Limit(random.bell(), -2.f, 2.f));
 		melodyOwn = 1.f + .12f * random.flat();
 		layers.push_back(Layer());
 		if (kind.second > 0.f) {
@@ -388,6 +394,11 @@ struct VoiceChanger::Private {
 	std::vector<Complex> noise;
 	std::vector<float> log;
 	std::vector<float> sums;
+
+	// The sound of the room: how loud every band is when nobody speaks.
+	std::array<float, kBands> room = {};
+	std::array<float, kBands> roomSoft = {};
+	int roomFrames = 0;
 
 	[[nodiscard]] float at(int64_t i) const {
 		return (i >= inFrom && i < inTill) ? in[size_t(i - inFrom)] : 0.f;
@@ -522,6 +533,7 @@ struct VoiceChanger::Private {
 		for (auto i = 0; i != bins; ++i) {
 			sums[i + 1] = sums[i] + std::norm(work[i]) / window;
 		}
+		withoutRoom(spacing);
 
 		auto bands = std::array<float, kBands>();
 		for (auto i = 0; i != kBands; ++i) {
@@ -538,6 +550,62 @@ struct VoiceChanger::Private {
 		}
 		return shape;
 	}
+	// The fan, the street and the hiss of the microphone go away before the speech is looked at: spoken anew they were
+	// a second voice that muttered over the words.
+	void withoutRoom(float spacing) {
+		const auto bins = look.size() / 2 + 1;
+		const auto bin = float(rate) / look.size();
+		auto gain = std::array<float, kBands>();
+		const auto begun = roomFrames++;
+		for (auto i = 0; i != kBands; ++i) {
+			const auto space = (i ? bandAt[i] - bandAt[i - 1] : bandAt[1] - bandAt[0]);
+			const auto wide = std::max(spacing, space * 1.5f) * .5f;
+			const auto middle = std::min(bandAt[i], rate * .5f - wide);
+			const auto power = (until(middle + wide) - until(middle - wide)) / (2.f * wide / bin) + 1e-12f;
+			roomSoft[i] = begun ? Mix(roomSoft[i], power, .12f) : power;
+			// It follows down at once and up slowly, so words don't count as the room.
+			room[i] = (!begun || roomSoft[i] < room[i]) ? roomSoft[i] : (room[i] * kRoomRise);
+			const auto noisy = kRoomOver * room[i];
+			gain[i] = Limit(1.f - noisy / power, (begun < 40) ? .25f : kRoomLeast, 1.f);
+		}
+		auto was = 0.f;
+		auto sum = 0.f;
+		auto band = 0;
+		for (auto i = 0; i != bins; ++i) {
+			const auto hz = i * bin;
+			while (band < kBands - 2 && bandAt[band + 1] < hz) {
+				++band;
+			}
+			const auto part = Limit((hz - bandAt[band]) / (bandAt[band + 1] - bandAt[band]), 0.f, 1.f);
+			const auto now = sums[i + 1];
+			const auto left = Mix(gain[band], gain[band + 1], part);
+			work[i] *= std::sqrt(left);
+			sum += (now - was) * left;
+			was = now;
+			sums[i + 1] = sum;
+		}
+	}
+
+	// How much of each part of the spectrum repeats with every step of the voice.
+	[[nodiscard]] std::array<float, kParts> airs(float hz) const {
+		constexpr float kFrom[kParts + 1] = { 80.f, 1000.f, 2000.f, 3400.f, 5200.f, 8000.f, 12000.f };
+		constexpr auto kSame = .471f; // a clear tone seen through a window of three steps
+		const auto bin = float(rate) / look.size();
+		auto result = std::array<float, kParts>();
+		for (auto part = 0; part != kParts; ++part) {
+			auto same = 0.f;
+			auto all = 1e-12f;
+			const auto till = std::min(int(kFrom[part + 1] / bin), look.size() / 2);
+			for (auto i = int(kFrom[part] / bin); i < till; ++i) {
+				const auto power = std::norm(work[i]);
+				same += power * std::cos(2.f * kPi * i * bin / hz);
+				all += power;
+			}
+			result[part] = 1.f - Limit(same / all / kSame, 0.f, 1.f);
+		}
+		return result;
+	}
+
 	[[nodiscard]] float until(float hz) const { // power from zero to there, of the last spectrum
 		const auto bins = look.size() / 2 + 1;
 		const auto bin = float(rate) / look.size();
@@ -615,11 +683,14 @@ struct VoiceChanger::Private {
 			}
 		}
 
-		// Hissing sounds with a voice, like "z", are noise from lower on.
-		const auto highPower = until(9000.f) - until(3500.f);
-		const auto lowPower = until(1200.f) - until(80.f);
-		const auto hiss = Step((10.f * std::log10((highPower + 1e-9f) / (lowPower + 1e-9f)) + 14.f) / 16.f);
-		result.edge = Mix(5200.f, 1700.f, std::max(hiss, Step((own.noise - .08f) / .3f) * .5f)) * kind.size;
+		if (voiced) {
+			result.air = airs(std::exp2(tone));
+			for (auto &value : result.air) {
+				value = Step((value - kAirFrom) / (1.f - kAirFrom));
+			}
+		} else {
+			result.air.fill(1.f);
+		}
 
 		const auto wasSize = pitchCount ? Limit(std::pow(std::exp2(pitchSum / pitchCount) / 160.f, .28f), .88f, 1.17f) : 1.f;
 		const auto size = kind.size * sizeOwn / wasSize * std::exp(sizeDrift.next(random, seconds));
@@ -627,12 +698,10 @@ struct VoiceChanger::Private {
 		for (auto i = 0; i != kKnots; ++i) {
 			knots[i] = knotDrift[i].next(random, seconds);
 		}
-		// What is almost as quiet as the room becomes still quieter.
-		const auto quiet = Db(-16.f * (1.f - Step((over - 4.f) / 9.f)));
 		const auto wasPower = until(kTop) - until(60.f);
-		result.first = move(grid, size, knots, wasPower, quiet);
+		result.first = move(grid, size, knots, wasPower);
 		if (kind.second > 0.f) {
-			result.second = move(grid, size * kind.secondSize, knots, wasPower, quiet);
+			result.second = move(grid, size * kind.secondSize, knots, wasPower, kind.secondPitch < 1.f);
 		}
 		return result;
 	}
@@ -642,7 +711,7 @@ struct VoiceChanger::Private {
 			float size,
 			const std::array<float, kKnots> &knots,
 			float wasPower,
-			float quiet) {
+			bool growl = false) {
 		const auto bins = speak.size() / 2 + 1;
 		const auto bin = float(rate) / speak.size();
 		const auto top = Mel(kTop);
@@ -682,9 +751,17 @@ struct VoiceChanger::Private {
 			result[i] = value;
 			power += std::exp(value);
 		}
+		if (growl) { // it lies under the words and not over them
+			for (auto i = 0; i != bins; ++i) {
+				const auto hz = i * bin;
+				if (hz > 350.f) {
+					result[i] -= Db(14.f) * std::log2(hz / 350.f);
+				}
+			}
+		}
 		// As loud as it was.
 		const auto same = std::log((wasPower / look.size() + 1e-12f) / (power / speak.size() + 1e-12f));
-		const auto change = Limit(same, -4.f, 4.f) + quiet + Db(kind.gain);
+		const auto change = Limit(same, -4.f, 4.f) + Db(kind.gain);
 
 		// The filter answers as early as it can.
 		const auto whole = speak.size();
@@ -744,7 +821,11 @@ struct VoiceChanger::Private {
 		const auto size = speak.size();
 		const auto bins = size / 2 + 1;
 		const auto bin = float(rate) / size;
-		const auto edge = Mix(before.edge, after.edge, part);
+		auto air = std::array<float, kParts>();
+		for (auto i = 0; i != kParts; ++i) {
+			air[i] = Mix((before.voiced > 0.f) ? before.air[i] : after.air[i], (after.voiced > 0.f) ? after.air[i] : before.air[i], part);
+		}
+		auto place = 0; // in the parts
 
 		// The breath: noise of this length.
 		std::fill(noise.begin(), noise.end(), Complex());
@@ -765,13 +846,17 @@ struct VoiceChanger::Private {
 		const auto spread = random.flat() * .0004f * rate; // the high part comes a little earlier or later, so it doesn't buzz
 		for (auto i = 0; i != bins; ++i) {
 			const auto hz = i * bin;
-			const auto high = 1.f / (1.f + std::exp(-(hz - edge) / (edge * .16f)));
-			const auto breath = Limit(kind.breath * Step(hz / 2500.f) * .5f + .01f + (.80f + kind.breath) * high, 0.f, .98f);
+			const auto from = hz / kind.size;
+			while (place < kParts - 2 && kPartAt[place + 1] < from) {
+				++place;
+			}
+			const auto own = Mix(air[place], air[place + 1], Limit((from - kPartAt[place]) / (kPartAt[place + 1] - kPartAt[place]), 0.f, 1.f));
+			const auto breath = Limit(own + kind.breath * Step(hz / 2500.f) * (1.f - own) + .01f, 0.f, .98f);
 			const auto tone = std::sqrt(voiced * (1.f - breath));
-			const auto air = std::sqrt(1.f - voiced * (1.f - breath)) * layer.gain;
+			const auto hiss = std::sqrt(1.f - voiced * (1.f - breath)) * layer.gain;
 			const auto delay = early + shift + spread * Step((hz - 1500.f) / 3000.f);
 			const auto angle = -2.f * kPi * i * delay / size;
-			sound[i] = std::exp(a[i] + (b[i] - a[i]) * part) * (std::polar(tone * strength, angle) + noise[i] * air);
+			sound[i] = std::exp(a[i] + (b[i] - a[i]) * part) * (std::polar(tone * strength, angle) + noise[i] * hiss);
 		}
 		sound[0] = sound[0].real();
 		sound[size / 2] = sound[size / 2].real();
@@ -782,10 +867,10 @@ struct VoiceChanger::Private {
 			value = std::conj(value);
 		}
 		speak.forward(sound);
-		const auto place = int64_t(start) - early - outFrom;
+		const auto first = int64_t(start) - early - outFrom;
 		const auto fade = size / 8;
 		for (auto i = 0; i != size; ++i) {
-			const auto to = place + i;
+			const auto to = first + i;
 			if (to >= 0 && to < int64_t(out.size())) {
 				const auto end = (i < 8) ? (i / 8.f) : (i > size - fade) ? float(size - i) / fade : 1.f;
 				out[size_t(to)] += sound[i].real() / size * end;

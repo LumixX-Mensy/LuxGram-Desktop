@@ -7,14 +7,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/external_control.h"
 
+#include "api/api_common.h"
+#include "apiwrap.h"
+#include "ayu/features/lux/lux_text.h"
 #include "base/random.h"
 #include "boxes/connection_box.h"
 #include "boxes/stacked_box_actions.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "data/data_channel.h"
+#include "data/data_chat_participant_status.h"
+#include "data/data_session.h"
+#include "history/history.h"
+#include "main/main_account.h"
 #include "main/main_domain.h"
+#include "main/main_session.h"
 #include "storage/localstorage.h"
+#include "storage/localimageloader.h"
 #include "storage/storage_domain.h"
+#include "storage/storage_media_prepare.h"
+#include "ui/chat/attach/attach_prepare.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
@@ -585,11 +598,95 @@ void RestoreTheme(const Window::Theme::Object &object) {
 	return Pack(object);
 }
 
+// LuxGram: post:CHANNEL:PATH_IN_BASE64 sends a file into a channel of the
+// user without a window. Each channel has to be allowed once by a click.
+[[nodiscard]] QByteArray HandlePost(const QString &argument) {
+	const auto colon = argument.indexOf(':');
+	const auto name = argument.mid(0, colon).toLower();
+	const auto path = QString::fromUtf8(
+		QByteArray::fromBase64(argument.mid(colon + 1).toLatin1()));
+	const auto info = QFileInfo(path);
+	if (App().passcodeLocked()) {
+		return Error(u"application is locked"_q);
+	} else if (colon < 1) {
+		return Error(u"no channel"_q);
+	} else if (!info.isAbsolute() || !info.isFile() || !info.size()) {
+		return Error(u"file not found"_q);
+	}
+	auto channel = (ChannelData*)nullptr;
+	for (const auto &[index, account] : App().domain().accounts()) {
+		if (!account->sessionExists()) {
+			continue;
+		}
+		const auto peer = account->session().data().peerByUsername(name);
+		const auto found = peer ? peer->asChannel() : nullptr;
+		if (found
+			&& found->isBroadcast()
+			&& Data::CanSendAnyOf(found, ChatRestriction::SendFiles)) {
+			channel = found;
+			break;
+		}
+	}
+	if (!channel) {
+		return Error(u"no such channel where you can post"_q);
+	}
+	const auto key = "lux.post." + name.toStdString();
+	const auto window = App().activePrimaryWindow();
+	if (!App().settings().readPref<bool>(key, false)) {
+		static QPointer<Ui::GenericBox> current;
+		if (window && !current) {
+			window->uiShow()->show(Box([=](not_null<Ui::GenericBox*> box) {
+				current = box.get();
+				Ui::ConfirmBox(box, {
+					.text = Lux::Text(
+						"Allow programs on this computer to send files to "
+							"the channel @%1 without asking?",
+						"Разрешить программам на этом компьютере отправлять "
+							"файлы в канал @%1 без вопросов?").arg(name),
+					.confirmed = [=](Fn<void()> close) {
+						if (!App().passcodeLocked()) {
+							App().settings().writePref<bool>(key, true);
+						}
+						close();
+					},
+					.confirmText = Lux::Text("Allow", "Разрешить"),
+				});
+			}));
+		}
+		return Error(u"not allowed yet, the user has to confirm it once"_q);
+	}
+	const auto session = &channel->session();
+	auto list = Storage::PrepareMediaList(
+		QStringList{ info.absoluteFilePath() },
+		st::sendMediaPreviewSize,
+		session->premium());
+	if (list.error != Ui::PreparedList::Error::None || list.files.empty()) {
+		return Error(u"the file cannot be sent"_q);
+	}
+	auto action = Api::SendAction(session->data().history(channel));
+	action.clearDraft = false;
+	session->api().sendFiles(
+		std::move(list),
+		SendMediaType::File,
+		nullptr,
+		action);
+	if (window) {
+		window->uiShow()->showToast(Lux::Text(
+			"%1 is being sent to @%2",
+			"%1 отправляется в @%2").arg(info.fileName(), name));
+	}
+	auto object = QJsonObject();
+	object.insert(u"ok"_q, true);
+	return Pack(object);
+}
+
 } // namespace
 
 QByteArray HandleExternalControl(const QString &command) {
 	if (!IsAppLaunched()) {
 		return Error(u"application is not launched"_q);
+	} else if (command.startsWith(u"post:"_q)) {
+		return HandlePost(command.mid(5));
 	} else if (!AutomationEnabled()) {
 		if (App().passcodeLocked()) {
 			return Error(u"application is locked"_q);
