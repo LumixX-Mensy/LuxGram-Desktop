@@ -168,6 +168,14 @@ void BuildUpdates(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.icon = { &st::menuIconDownload },
 	});
 	builder.addSkip();
+	builder.addDividerText(rpl::single(rpl::empty) | rpl::then(
+		Lux::Update::Changes()
+	) | rpl::map([] {
+		return Lux::Text(
+			"The last update came out: ",
+			"Последнее обновление вышло: ") + Lux::Update::Released();
+	}));
+	builder.addSkip();
 	builder.addDividerText(Lux::TextValue(
 		"Twice a day LuxGram asks its page on GitHub whether there is a new "
 		"version. Nothing is installed without your button.",

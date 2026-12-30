@@ -2904,6 +2904,9 @@ void HistoryInner::mouseDoubleClickEvent(QMouseEvent *e) {
 
 void HistoryInner::toggleFavoriteReaction(not_null<Element*> view) const {
 	const auto item = view->data();
+	if (HistoryView::Reactions::ReactionsHidden(item->history()->peer)) {
+		return;
+	}
 	const auto favorite = session().data().reactions().favoriteId();
 	if (Window::ShowReactPremiumError(_controller, item, favorite)
 		|| !ranges::contains(

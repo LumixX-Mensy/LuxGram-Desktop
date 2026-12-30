@@ -160,6 +160,9 @@ private:
 
 };
 
+// LuxGram: they are not shown in this kind of chats.
+[[nodiscard]] bool ReactionsHidden(not_null<PeerData*> peer);
+
 [[nodiscard]] InlineListData InlineListDataFromMessage(
 	not_null<Element*> view);
 

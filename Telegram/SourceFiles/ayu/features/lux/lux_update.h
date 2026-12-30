@@ -29,6 +29,8 @@ void Start();
 [[nodiscard]] QString Name();
 // "Windows 12 (7.5.3)"
 [[nodiscard]] QString Installed();
+// "26.12.2026, 19:26", when the newest published version came out.
+[[nodiscard]] QString Released();
 [[nodiscard]] QString ButtonText();
 [[nodiscard]] QString MenuText();
 [[nodiscard]] int Percent();

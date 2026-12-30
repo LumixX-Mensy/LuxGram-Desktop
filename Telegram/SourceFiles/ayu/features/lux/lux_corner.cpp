@@ -267,7 +267,10 @@ QString CornerButton::tooltipText() const {
 	return (_kind == Kind::Account)
 		? Text("Switch the account", "Сменить аккаунт")
 		: (Update::Now() == Update::State::Latest)
-		? Text("Check for a new version", "Проверить обновление")
+		? (Text("Check for a new version", "Проверить обновление")
+			+ '\n'
+			+ Text("Last update: ", "Последнее обновление: ")
+			+ Update::Released())
 		: Update::ButtonText();
 }
 

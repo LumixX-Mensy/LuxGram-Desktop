@@ -4530,6 +4530,9 @@ void ListWidget::mouseDoubleClickEvent(QMouseEvent *e) {
 
 void ListWidget::toggleFavoriteReaction(not_null<Element*> view) const {
 	const auto item = view->data();
+	if (Reactions::ReactionsHidden(item->history()->peer)) {
+		return;
+	}
 	const auto favorite = session().data().reactions().favoriteId();
 	if (_delegate->listShowReactPremiumError(item, favorite)
 		|| !ranges::contains(

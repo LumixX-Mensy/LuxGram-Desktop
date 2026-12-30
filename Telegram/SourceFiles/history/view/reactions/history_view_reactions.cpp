@@ -915,16 +915,20 @@ void InlineList::continueAnimations(base::flat_map<
 	}
 }
 
-InlineListData InlineListDataFromMessage(not_null<Element*> view) {
-	using Flag = InlineListData::Flag;
-	const auto item = view->data();
-	const auto peer = item->history()->peer;
+bool ReactionsHidden(not_null<PeerData*> peer) {
 	const auto &settings = AyuSettings::getInstance();
-	if ((peer->isChannel()
+	return (peer->isChannel()
 			&& !peer->isMegagroup()
 			&& !settings.showChannelReactions())
 		|| (peer->isMegagroup() && !settings.showGroupReactions())
-		|| (peer->isUser() && !settings.showPrivateChatReactions())) {
+		|| (peer->isUser() && !settings.showPrivateChatReactions());
+}
+
+InlineListData InlineListDataFromMessage(not_null<Element*> view) {
+	using Flag = InlineListData::Flag;
+	const auto item = view->data();
+	const auto &settings = AyuSettings::getInstance();
+	if (ReactionsHidden(item->history()->peer)) {
 		return InlineListData();
 	}
 	auto result = InlineListData();

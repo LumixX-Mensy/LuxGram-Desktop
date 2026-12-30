@@ -40,7 +40,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 21;
+constexpr auto kBuild = 22;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -619,6 +619,12 @@ void Updater::received(const QByteArray &list, bool good) {
 	auto version = good ? Parse(list) : std::nullopt;
 	if (version) {
 		_answered = base::unixtime::now();
+		const auto date = QJsonDocument::fromJson(list).object().value(
+			"date").toInteger();
+		if (date > 0) {
+			WriteState(u"released"_q, date);
+			ChangesStream().fire({});
+		}
 		const auto replaces = (_state == State::Ready)
 			&& !_installed
 			&& (version->build > _version.build);
@@ -889,6 +895,15 @@ QString Installed() {
 	return u"%1 (%2)"_q.arg(Name(), QString::fromLatin1(AppVersionStr));
 }
 
+QString Released() {
+	// The lists of Windows 21 and older ones have no date.
+	const auto at = std::max(
+		ReadState().value("released").toInteger(),
+		qint64(1798305963));
+	return QDateTime::fromSecsSinceEpoch(at).toString(
+		u"dd.MM.yyyy, HH:mm"_q);
+}
+
 QString ButtonText() {
 	switch (Now()) {
 	case State::Loading:
@@ -908,7 +923,9 @@ QString ButtonText() {
 }
 
 QString MenuText() {
-	return (Now() == State::Latest) ? Text("Update", "Обновить") : ButtonText();
+	return (Now() == State::Latest)
+		? (Text("Update", "Обновить") + u" · "_q + Released())
+		: ButtonText();
 }
 
 int Percent() {
