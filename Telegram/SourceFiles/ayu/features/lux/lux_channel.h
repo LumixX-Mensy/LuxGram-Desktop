@@ -10,8 +10,8 @@ class SessionController;
 
 namespace Lux::Channel {
 
-// The channel of LuxGram is next to the folders. There is one only in a
-// program that was built with its address.
+// The channel of LuxGram is in the settings, and next to the folders for
+// those who want it there.
 [[nodiscard]] bool Exists();
 
 [[nodiscard]] rpl::producer<bool> ShownValue();
@@ -19,6 +19,11 @@ namespace Lux::Channel {
 void SetShown(bool value);
 
 void Open(not_null<Window::SessionController*> controller);
+
+// The list of chats, with a button that copies the same words.
+void Share(not_null<Window::SessionController*> controller);
+void CopyLink(not_null<Window::SessionController*> controller);
+[[nodiscard]] QString ShortLink();
 
 // The ghost of LuxGram in one color, for the column of folders.
 bool PaintIcon(QPainter &p, QRect rect, QColor color);

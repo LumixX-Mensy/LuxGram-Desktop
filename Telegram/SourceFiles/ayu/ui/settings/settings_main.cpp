@@ -149,10 +149,25 @@ void BuildLinks(SectionBuilder &builder) {
 			.label = Lux::TextValue("News", "Новости"),
 			.onClick = [=] { Lux::Channel::Open(controller); },
 		});
+		builder.addButton({
+			.id = u"ayu/share"_q,
+			.title = Lux::TextValue(
+				"Share with friends",
+				"Поделиться с друзьями"),
+			.icon = { &st::menuIconShare },
+			.onClick = [=] { Lux::Channel::Share(controller); },
+		});
+		builder.addButton({
+			.id = u"ayu/copy_link"_q,
+			.title = Lux::TextValue("Copy the link", "Скопировать ссылку"),
+			.icon = { &st::menuIconCopy },
+			.label = rpl::single(Lux::Channel::ShortLink()),
+			.onClick = [=] { Lux::Channel::CopyLink(controller); },
+		});
 	}
 	builder.addButton({
 		.id = u"ayu/source"_q,
-		.title = Lux::TextValue("Source code", "Исходный код"),
+		.title = Lux::TextValue("LuxGram page", "Страница LuxGram"),
 		.icon = { &st::menuIconIpAddress },
 		.label = rpl::single(u"GitHub"_q),
 		.onClick = [] {

@@ -2,14 +2,20 @@
 //
 #include "ayu/features/lux/lux_channel.h"
 
+#include "ayu/features/lux/lux_text.h"
 #include "ayu/features/lux/lux_update.h"
+#include "boxes/share_box.h"
 #include "core/click_handler_types.h"
 #include "core/local_url_handlers.h"
+#include "lang/lang_keys.h"
 #include "ui/basic_click_handlers.h"
 #include "ui/painter.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_dialogs.h"
+
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
 
 namespace Lux::Channel {
 namespace {
@@ -19,7 +25,7 @@ const auto kTitle = u"LuxGram"_q;
 
 [[nodiscard]] rpl::variable<bool> &ShownVariable() {
 	static auto result = rpl::variable<bool>(
-		Exists() && Update::Flag(kKey, true));
+		Exists() && Update::Flag(kKey, false));
 	return result;
 }
 
@@ -68,6 +74,23 @@ void Open(not_null<Window::SessionController*> controller) {
 		QVariant::fromValue(ClickHandlerContext{
 			.sessionWindow = base::make_weak(controller),
 		}));
+}
+
+void Share(not_null<Window::SessionController*> controller) {
+	FastShareLink(controller, Text(
+		"LuxGram is Telegram with more features, free, for Android and "
+		"Windows. Download it here: ",
+		"LuxGram это Telegram с дополнительными функциями, бесплатно, для "
+		"Android и Windows. Скачать можно здесь: ") + Update::ChannelLink());
+}
+
+void CopyLink(not_null<Window::SessionController*> controller) {
+	QGuiApplication::clipboard()->setText(Update::ChannelLink());
+	controller->showToast(tr::lng_background_link_copied(tr::now));
+}
+
+QString ShortLink() {
+	return Update::ChannelLink().replace(u"https://"_q, QString());
 }
 
 bool PaintIcon(QPainter &p, QRect rect, QColor color) {

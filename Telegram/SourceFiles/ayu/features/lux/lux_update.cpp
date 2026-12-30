@@ -40,7 +40,7 @@ namespace Lux::Update {
 namespace {
 
 // The number of this build. It is compared with the newest published one.
-constexpr auto kBuild = 22;
+constexpr auto kBuild = 23;
 
 constexpr auto kFirstCheck = 20 * crl::time(1000);
 constexpr auto kPeriod = TimeId(12 * 60 * 60);
@@ -1028,7 +1028,8 @@ void PressOrCheck(not_null<Window::SessionController*> controller) {
 }
 
 QString ChannelLink() {
-	return QString::fromLatin1(LUXGRAM_CHANNEL);
+	const auto set = QString::fromLatin1(LUXGRAM_CHANNEL);
+	return set.isEmpty() ? u"https://t.me/LuXGrame"_q : set;
 }
 
 bool Flag(const QString &key, bool fallback) {
